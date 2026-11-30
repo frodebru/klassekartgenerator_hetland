@@ -3,188 +3,158 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Klassekartgenerator Hetland v2.0</title>
+<title>Klassekartgenerator Hetland</title>
 
 <style>
-* {
-    box-sizing: border-box;
+
+*{
+    box-sizing:border-box;
 }
 
-body {
-    margin: 0;
-    font-family: Arial, sans-serif;
-    background: #eef2f7;
-    color: #1f2937;
+body{
+    margin:0;
+    font-family:Arial,sans-serif;
+    background:#eef2f7;
 }
 
-header {
-    background: #1e40af;
-    color: white;
-    padding: 20px;
+header{
+    background:#1e3a8a;
+    color:white;
+    padding:20px;
 }
 
-header h1 {
-    margin: 0;
+header h1{
+    margin:0;
 }
 
-.container {
-    max-width: 1400px;
-    margin: auto;
-    padding: 20px;
+.container{
+    max-width:1400px;
+    margin:auto;
+    padding:20px;
 }
 
-.controls {
-    background: white;
-    border-radius: 12px;
-    padding: 20px;
-    margin-bottom: 20px;
-    box-shadow: 0 3px 10px rgba(0,0,0,0.08);
+.controls{
+    background:white;
+    padding:20px;
+    border-radius:12px;
+    margin-bottom:20px;
+    box-shadow:0 2px 8px rgba(0,0,0,.1);
 }
 
-textarea {
-    width: 100%;
-    min-height: 180px;
-    padding: 10px;
-    margin-bottom: 15px;
-    resize: vertical;
+textarea{
+    width:100%;
+    height:220px;
+    padding:10px;
+    font-size:14px;
 }
 
-.row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 15px;
-    align-items: center;
+button{
+    margin-top:15px;
+    margin-right:10px;
+    padding:12px 18px;
+    border:none;
+    background:#2563eb;
+    color:white;
+    border-radius:8px;
+    cursor:pointer;
 }
 
-label {
-    font-weight: bold;
+button:hover{
+    background:#1d4ed8;
 }
 
-input {
-    padding: 8px;
-    width: 80px;
+.board{
+    background:#166534;
+    color:white;
+    text-align:center;
+    font-size:28px;
+    padding:20px;
+    border-radius:12px;
+    margin-bottom:30px;
+    font-weight:bold;
 }
 
-button {
-    padding: 10px 15px;
-    border: none;
-    border-radius: 8px;
-    cursor: pointer;
-    background: #2563eb;
-    color: white;
-    font-size: 14px;
+.groups{
+    display:grid;
+    grid-template-columns:repeat(3,1fr);
+    gap:25px;
 }
 
-button:hover {
-    background: #1d4ed8;
+.group{
+    background:white;
+    border-radius:12px;
+    border:3px solid #3b82f6;
+    min-height:250px;
+    padding:15px;
 }
 
-.classroom-wrapper {
-    background: white;
-    border-radius: 12px;
-    padding: 30px;
-    box-shadow: 0 3px 10px rgba(0,0,0,0.08);
+.group h2{
+    margin-top:0;
+    color:#1e40af;
+    text-align:center;
 }
 
-.board {
-    background: #166534;
-    color: white;
-    text-align: center;
-    padding: 20px;
-    border-radius: 10px;
-    font-size: 24px;
-    margin-bottom: 40px;
-    font-weight: bold;
+.student{
+    background:#dbeafe;
+    margin:8px 0;
+    padding:10px;
+    border-radius:8px;
+    cursor:move;
+    text-align:center;
+    font-weight:bold;
 }
 
-.classroom {
-    display: grid;
-    gap: 30px;
-    justify-content: center;
+.teacher{
+    margin-top:40px;
+    text-align:center;
 }
 
-.seat {
-    width: 140px;
-    min-height: 80px;
-    background: #dbeafe;
-    border: 2px solid #60a5fa;
-    border-radius: 10px;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    text-align: center;
-    padding: 10px;
-    cursor: move;
-    font-weight: bold;
-    user-select: none;
+.teacher div{
+    display:inline-block;
+    background:#f59e0b;
+    padding:15px 40px;
+    border-radius:10px;
+    font-weight:bold;
 }
 
-.seat:hover {
-    transform: scale(1.03);
-}
-
-.teacher {
-    margin-top: 40px;
-    text-align: center;
-}
-
-.teacher-desk {
-    display: inline-block;
-    background: #fbbf24;
-    color: black;
-    padding: 15px 40px;
-    border-radius: 8px;
-    font-weight: bold;
-}
-
-.footer {
-    text-align: center;
-    color: #666;
-    margin-top: 20px;
-}
-
-@media (max-width: 768px) {
-    .seat {
-        width: 110px;
-    }
+.footer{
+    text-align:center;
+    color:#666;
+    margin-top:25px;
 }
 
 @media print {
 
     .controls,
-    .footer {
-        display: none;
+    .footer{
+        display:none;
     }
 
-    body {
-        background: white;
+    body{
+        background:white;
     }
 
-    .classroom-wrapper {
-        box-shadow: none;
-    }
-
-    .seat {
-        border: 1px solid black;
-        background: white;
+    .group{
+        break-inside:avoid;
     }
 }
+
 </style>
 </head>
-
 <body>
 
 <header>
-<h1>📚 Klassekartgenerator Hetland v2.0</h1>
+<h1>📚 Klassekartgenerator Hetland</h1>
 </header>
 
 <div class="container">
 
 <div class="controls">
 
-<h2>Elevliste</h2>
+<h2>Elevliste (én elev per linje)</h2>
 
-<textarea id="students">Ola
+<textarea id="students">
+Ola
 Kari
 Per
 Anne
@@ -192,23 +162,35 @@ Jon
 Sara
 Emma
 Mats
-Lisa
-Noah
 Ida
-Henrik</textarea>
+Henrik
+Lars
+Maria
+Noah
+Lina
+Sofie
+Amalie
+Andreas
+Markus
+Julie
+Filip
+Nora
+Kristian
+Elias
+Mia
+Emil
+Vilde
+Jakob
+Leah
+</textarea>
 
-<div class="row">
+<br>
 
-<label>
-Kolonner:
-<input type="number" id="columns" value="4" min="1" max="10">
-</label>
-
-<button onclick="generateClassroom()">
-Generer klassekart
+<button onclick="generateGroups()">
+Generer grupper
 </button>
 
-<button onclick="reshuffle()">
+<button onclick="shuffleAgain()">
 Ny trekning
 </button>
 
@@ -218,39 +200,36 @@ Skriv ut / PDF
 
 </div>
 
-</div>
-
-<div class="classroom-wrapper">
-
 <div class="board">
 TAVLE
 </div>
 
-<div id="classroom" class="classroom"></div>
+<div id="groups" class="groups"></div>
 
 <div class="teacher">
-<div class="teacher-desk">
-LÆRER
-</div>
-</div>
-
+<div>LÆRER</div>
 </div>
 
 <div class="footer">
-Klassekartgenerator Hetland • GitHub Pages
+Klassekartgenerator Hetland
 </div>
 
 </div>
 
 <script>
-let seatData = [];
-let draggedIndex = null;
 
-function shuffle(array) {
+const groupSizes = [4,4,4,4,6,6];
+
+let groups = [];
+
+let dragData = null;
+
+function shuffle(array){
 
     const arr = [...array];
 
-    for (let i = arr.length - 1; i > 0; i--) {
+    for(let i = arr.length - 1; i > 0; i--){
+
         const j = Math.floor(Math.random() * (i + 1));
 
         [arr[i], arr[j]] = [arr[j], arr[i]];
@@ -259,125 +238,173 @@ function shuffle(array) {
     return arr;
 }
 
-function getStudents() {
+function getStudents(){
 
     return document
         .getElementById("students")
         .value
         .split("\n")
-        .map(name => name.trim())
-        .filter(name => name.length > 0);
+        .map(x => x.trim())
+        .filter(x => x);
 }
 
-function saveStudents() {
+function generateGroups(){
+
+    const students = shuffle(getStudents());
 
     localStorage.setItem(
         "students",
         document.getElementById("students").value
     );
+
+    groups = [];
+
+    let index = 0;
+
+    groupSizes.forEach(size => {
+
+        groups.push(
+            students.slice(index,index+size)
+        );
+
+        index += size;
+    });
+
+    renderGroups();
 }
 
-function renderClassroom() {
+function shuffleAgain(){
 
-    const classroom =
-        document.getElementById("classroom");
+    generateGroups();
+}
 
-    const columns =
-        parseInt(document.getElementById("columns").value) || 4;
+function renderGroups(){
 
-    classroom.style.gridTemplateColumns =
-        `repeat(${columns}, 140px)`;
+    const container =
+        document.getElementById("groups");
 
-    classroom.innerHTML = "";
+    container.innerHTML = "";
 
-    seatData.forEach((student, index) => {
+    groups.forEach((group,groupIndex)=>{
 
-        const seat =
+        const div =
             document.createElement("div");
 
-        seat.className = "seat";
-        seat.textContent = student;
-        seat.draggable = true;
-        seat.dataset.index = index;
+        div.className = "group";
 
-        seat.addEventListener("dragstart", dragStart);
-        seat.addEventListener("dragover", dragOver);
-        seat.addEventListener("drop", dropSeat);
+        div.dataset.group = groupIndex;
 
-        classroom.appendChild(seat);
+        div.addEventListener(
+            "dragover",
+            e => e.preventDefault()
+        );
+
+        div.addEventListener(
+            "drop",
+            dropStudent
+        );
+
+        let html =
+            `<h2>Gruppe ${groupIndex+1}</h2>`;
+
+        group.forEach((student,studentIndex)=>{
+
+            html += `
+            <div
+                class="student"
+                draggable="true"
+                data-group="${groupIndex}"
+                data-student="${studentIndex}">
+                ${student}
+            </div>`;
+        });
+
+        div.innerHTML = html;
+
+        container.appendChild(div);
+    });
+
+    document
+    .querySelectorAll(".student")
+    .forEach(student => {
+
+        student.addEventListener(
+            "dragstart",
+            startDrag
+        );
     });
 }
 
-function dragStart(event) {
+function startDrag(event){
 
-    draggedIndex =
-        parseInt(event.target.dataset.index);
+    dragData = {
+
+        group:
+        parseInt(
+            event.target.dataset.group
+        ),
+
+        student:
+        parseInt(
+            event.target.dataset.student
+        )
+    };
 }
 
-function dragOver(event) {
+function dropStudent(event){
 
     event.preventDefault();
-}
 
-function dropSeat(event) {
+    const targetGroup =
+        parseInt(
+            event.currentTarget.dataset.group
+        );
 
-    event.preventDefault();
-
-    const targetIndex =
-        parseInt(event.target.dataset.index);
-
-    const temp =
-        seatData[draggedIndex];
-
-    seatData[draggedIndex] =
-        seatData[targetIndex];
-
-    seatData[targetIndex] =
-        temp;
-
-    renderClassroom();
-}
-
-function generateClassroom() {
-
-    const students =
-        getStudents();
-
-    if (students.length === 0) {
-        alert("Legg inn minst én elev.");
+    if(dragData === null){
         return;
     }
 
-    saveStudents();
+    const studentName =
+        groups[
+            dragData.group
+        ][
+            dragData.student
+        ];
 
-    seatData =
-        shuffle(students);
+    groups[
+        dragData.group
+    ].splice(
+        dragData.student,
+        1
+    );
 
-    renderClassroom();
+    groups[
+        targetGroup
+    ].push(
+        studentName
+    );
+
+    renderGroups();
 }
 
-function reshuffle() {
-
-    seatData =
-        shuffle(getStudents());
-
-    renderClassroom();
-}
-
-window.onload = function () {
+window.onload = () => {
 
     const saved =
-        localStorage.getItem("students");
+        localStorage.getItem(
+            "students"
+        );
 
-    if (saved) {
-        document.getElementById("students").value =
-            saved;
+    if(saved){
+
+        document.getElementById(
+            "students"
+        ).value = saved;
     }
 
-    generateClassroom();
+    generateGroups();
 };
+
 </script>
 
 </body>
 </html>
-
