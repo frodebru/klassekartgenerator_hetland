@@ -252,3 +252,132 @@ function shuffle(array) {
 
     for (let i = arr.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
+
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+
+    return arr;
+}
+
+function getStudents() {
+
+    return document
+        .getElementById("students")
+        .value
+        .split("\n")
+        .map(name => name.trim())
+        .filter(name => name.length > 0);
+}
+
+function saveStudents() {
+
+    localStorage.setItem(
+        "students",
+        document.getElementById("students").value
+    );
+}
+
+function renderClassroom() {
+
+    const classroom =
+        document.getElementById("classroom");
+
+    const columns =
+        parseInt(document.getElementById("columns").value) || 4;
+
+    classroom.style.gridTemplateColumns =
+        `repeat(${columns}, 140px)`;
+
+    classroom.innerHTML = "";
+
+    seatData.forEach((student, index) => {
+
+        const seat =
+            document.createElement("div");
+
+        seat.className = "seat";
+        seat.textContent = student;
+        seat.draggable = true;
+        seat.dataset.index = index;
+
+        seat.addEventListener("dragstart", dragStart);
+        seat.addEventListener("dragover", dragOver);
+        seat.addEventListener("drop", dropSeat);
+
+        classroom.appendChild(seat);
+    });
+}
+
+function dragStart(event) {
+
+    draggedIndex =
+        parseInt(event.target.dataset.index);
+}
+
+function dragOver(event) {
+
+    event.preventDefault();
+}
+
+function dropSeat(event) {
+
+    event.preventDefault();
+
+    const targetIndex =
+        parseInt(event.target.dataset.index);
+
+    const temp =
+        seatData[draggedIndex];
+
+    seatData[draggedIndex] =
+        seatData[targetIndex];
+
+    seatData[targetIndex] =
+        temp;
+
+    renderClassroom();
+}
+
+function generateClassroom() {
+
+    const students =
+        getStudents();
+
+    if (students.length === 0) {
+        alert("Legg inn minst én elev.");
+        return;
+    }
+
+    saveStudents();
+
+    seatData =
+        shuffle(students);
+
+    renderClassroom();
+}
+
+function reshuffle() {
+
+    seatData =
+        shuffle(getStudents());
+
+    renderClassroom();
+}
+
+window.onload = function () {
+
+    const saved =
+        localStorage.getItem("students");
+
+    if (saved) {
+        document.getElementById("students").value =
+            saved;
+    }
+
+    generateClassroom();
+};
+</script>
+
+</body>
+</html>
+
