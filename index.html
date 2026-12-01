@@ -1,3 +1,466 @@
-<!DOCTYPE html><html lang="no"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Klassekartgenerator v5</title><style>body{font-family:Segoe UI,Arial;margin:0;background:#eef2f7}header{background:#1e3a8a;color:#fff;padding:15px}.wrap{max-width:1800px;margin:auto;padding:15px}.panel,.room{background:#fff;border-radius:12px;padding:15px;margin-bottom:15px}.rooms{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}.board{background:#166534;color:#fff;text-align:center;padding:8px;border-radius:8px}.teacher{text-align:center;margin-top:15px}.teacher span{background:#f59e0b;padding:6px 16px;border-radius:6px}.tables{display:grid;grid-template-columns:repeat(2,1fr);gap:18px;margin-top:15px}.table{border:2px solid #4f86ff;border-radius:14px;padding:8px;background:#f8fbff;min-height:180px}.seat{background:#dbeafe;margin:4px;padding:6px;border-radius:6px;cursor:move}.warn{background:#fee2e2;padding:10px;border-radius:8px}textarea{width:100%;height:220px}button{padding:10px;margin:5px}.rule{display:grid;grid-template-columns:1fr 140px 1fr;gap:6px;margin:5px 0}input,select{width:100%}@media print {.panel{display:none}}</style></head><body><header><h1>Klassekartgenerator v5 - 84 elever / 3 rom</h1></header><div class=wrap><div class=panel><textarea id=students></textarea><div id=rules></div><button onclick='addRule()'>Legg til regel</button><button onclick='generate()'>Generer nytt oppsett</button><button onclick='saveSnapshot()'>Lagre periode</button><button onclick='window.print()'>PDF</button><div id=warnings></div></div><div id=rooms class=rooms></div></div><script>const layout=[4,4,4,4,6,6];let rooms=[];let drag=null;function seed(){let t='';for(let i=1;i<=84;i++)t+='Elev '+i+'
-';students.value=localStorage.getItem('students')||t;}function addRule(a='',t='with',b=''){let d=document.createElement('div');d.className='rule';d.innerHTML=`<input value="${a}"><select><option value=with>Må sitte med</option><option value=not>Må ikke sitte med</option></select><input value="${b}">`;d.querySelector('select').value=t;rules.appendChild(d);}function getRules(){return [...document.querySelectorAll('.rule')].map(r=>({a:r.children[0].value.trim(),t:r.children[1].value,b:r.children[2].value.trim()})).filter(x=>x.a&&x.b)}function shuffle(a){a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}function historyPairs(){return JSON.parse(localStorage.getItem('historyPairs')||'{}')}function score(all){let s=0,h=historyPairs();for(let room of all){for(let tbl of room){for(let i=0;i<tbl.length;i++)for(let j=i+1;j<tbl.length;j++){let k=[tbl[i],tbl[j]].sort().join('|');if(h[k])s-=h[k];}}}for(let r of getRules()){let a,b;all.forEach((rm,ri)=>rm.forEach((tb,ti)=>{if(tb.includes(r.a))a=ri+'-'+ti;if(tb.includes(r.b))b=ri+'-'+ti;}));if(r.t==='with')s+=(a===b?50:-100);else s+=(a!==b?50:-100);}return s;}function generate(){localStorage.setItem('students',students.value);let st=students.value.split('
-').map(x=>x.trim()).filter(Boolean);let best=null,bestS=-1e9;for(let n=0;n<300;n++){let arr=shuffle(st),idx=0,all=[];for(let r=0;r<3;r++){let room=[];for(let sz of layout){room.push(arr.slice(idx,idx+sz));idx+=sz;}all.push(room);}let sc=score(all);if(sc>bestS){bestS=sc;best=all;}}rooms=best;render();}function render(){let out='';let warns=[];for(let r of getRules()){let a,b;rooms.forEach((rm,ri)=>rm.forEach((tb,ti)=>{if(tb.includes(r.a))a=ri+'-'+ti;if(tb.includes(r.b))b=ri+'-'+ti;}));if(r.t==='with'&&a!==b)warns.push(r.a+' må sitte med '+r.b);if(r.t==='not'&&a===b)warns.push(r.a+' må ikke sitte med '+r.b);}warnings.innerHTML=warns.length?'<div class=warn>'+warns.join('<br>')+'</div>':'';roomsDiv=document.getElementById('rooms');roomsDiv.innerHTML='';rooms.forEach((room,ri)=>{let d=document.createElement('div');d.className='room';d.innerHTML='<div class=board>ROM '+String.fromCharCode(65+ri)+'</div><div class=tables></div><div class=teacher><span>Lærer</span></div>';let t=d.querySelector('.tables');room.forEach((tbl,ti)=>{let td=document.createElement('div');td.className='table';td.innerHTML='<b>Bord '+(ti+1)+'</b>';tbl.forEach((e,si)=>{let s=document.createElement('div');s.className='seat';s.textContent=e;s.draggable=true;s.ondragstart=()=>drag={r:ri,t:ti,s:si};s.ondragover=(ev)=>ev.preventDefault();s.ondrop=(ev)=>{ev.preventDefault();swap(ri,ti,si)};td.appendChild(s)});t.appendChild(td)});roomsDiv.appendChild(d);});}function swap(r,t,s){if(!drag)return;let a=rooms[r][t][s];rooms[r][t][s]=rooms[drag.r][drag.t][drag.s];rooms[drag.r][drag.t][drag.s]=a;render();}function saveSnapshot(){let hist=historyPairs();rooms.forEach(room=>room.forEach(tbl=>{for(let i=0;i<tbl.length;i++)for(let j=i+1;j<tbl.length;j++){let k=[tbl[i],tbl[j]].sort().join('|');hist[k]=(hist[k]||0)+1;}}));localStorage.setItem('historyPairs',JSON.stringify(hist));alert('Periode lagret. Historikk brukes ved neste generering.');}seed();addRule();generate();</script></body></html>
+<!doctype html>
+<html lang="no">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Klassekartgenerator</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="engine.js" defer></script>
+  <script defer>
+  'use strict';
+  const KEY = 'klassekartgenerator-v2';
+  const SIZE = 8;
+  const TYPES = {seat: 'Plass', board: 'Tavle', door: 'Dør', window: 'Vindu'};
+  let state, selectedRoom, selectedItem = null, moveItem = false, selectedSeat = null, printRoom = null;
+  let saveAvailable = true;
+  const $ = id => document.getElementById(id);
+  const copy = value => JSON.parse(JSON.stringify(value));
+  const uid = () => 'id-' + (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2));
+  function node(tag, text, cls) {
+    const el = document.createElement(tag);
+    if (text !== undefined) el.textContent = text;
+    if (cls) el.className = cls;
+    return el;
+  }
+  function button(text, fn, cls) {
+    const el = node('button', text, cls);
+    el.type = 'button';
+    el.addEventListener('click', fn);
+    return el;
+  }
+  function option(select, value, text) {
+    const el = node('option', text);
+    el.value = value;
+    select.appendChild(el);
+  }
+  function defaults() {
+    return {rooms: ['A', 'B', 'C'].map(letter => {
+      const room = {id: uid(), name: 'Rom ' + letter, items: []};
+      room.items.push({id: uid(), type: 'board', x: 3, y: 0, label: 'Tavle', zone: '', table: ''});
+      room.items.push({id: uid(), type: 'door', x: 7, y: 7, label: 'Dør', zone: '', table: ''});
+      room.items.push({id: uid(), type: 'window', x: 0, y: 0, label: 'Vindu', zone: '', table: ''});
+      let n = 0;
+      for (let y = 1; y <= 7; y++) for (const x of [1, 2, 4, 5]) {
+        n++;
+        room.items.push({id: uid(), type: 'seat', x, y, label: 'Plass ' + n,
+          zone: y <= 3 ? 'Foran' : 'Bak', table: 'Bord ' + (Math.floor((y - 1) / 2) * 2 + (x < 4 ? 1 : 2))});
+      }
+      return room;
+    }), students: [], rules: [], assignment: {}, history: [], legacyHistoryPairsRaw: null, legacyHistoryPairs: {}};
+  }
+  function message(text, isError = false) {
+    $('status').textContent = text;
+    $('status').className = isError ? 'notice error' : 'notice';
+  }
+  function persist() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(state));
+      saveAvailable = true;
+      return true;
+    } catch (e) {
+      saveAvailable = false;
+      message('Kunne ikke lagre lokalt. Endringene finnes bare i denne fanen; last ned en sikkerhetskopi før du lukker den.', true);
+      return false;
+    }
+  }
+  function legacyNotice() {
+    try {
+      const pairs = localStorage.getItem('historyPairs');
+      $('legacy').hidden = !pairs && !state.legacyHistoryPairsRaw;
+      $('legacy').textContent = legacyPairs(state.legacyHistoryPairsRaw)
+        ? 'Gamle pardata (historyPairs) inneholder bare antall elevpar, ikke komplette kart, og kan ikke åpnes eller sammenlignes. De brukes ved generering for elever med entydige navn. Originalen beholdes i nettleseren; en migrert kopi inngår i JSON-sikkerhetskopien.'
+        : 'Gamle pardata kunne ikke tolkes. Originalen er beholdt og rådata inkluderes i JSON-sikkerhetskopien, men kan ikke brukes ved generering eller åpnes som kart.';
+    } catch (e) { $('legacy').hidden = true; }
+  }
+  function legacyPairs(raw) {
+    try {
+      const pairs = JSON.parse(raw);
+      if (!pairs || typeof pairs !== 'object' || Array.isArray(pairs) || Object.values(pairs).some(n => typeof n !== 'number' || !Number.isFinite(n) || n < 0)) return null;
+      return pairs;
+    } catch (e) { return null; }
+  }
+  function load() {
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (raw !== null) {
+        const parsed = JSON.parse(raw);
+        state = validateBackup(parsed);
+        if (!Object.hasOwn(state, 'legacyHistoryPairsRaw')) {
+          state.legacyHistoryPairsRaw = localStorage.getItem('historyPairs');
+          state.legacyHistoryPairs = legacyPairs(state.legacyHistoryPairsRaw) || {};
+          persist();
+        } else if (!Object.hasOwn(parsed, 'legacyHistoryPairs')) persist();
+        return;
+      }
+      state = defaults();
+      const legacy = localStorage.getItem('students');
+      if (legacy !== null) state.students = legacy.split(/\r?\n/).map(s => s.trim()).filter(Boolean).map(name => ({id: uid(), name}));
+      state.legacyHistoryPairsRaw = localStorage.getItem('historyPairs');
+      state.legacyHistoryPairs = legacyPairs(state.legacyHistoryPairsRaw) || {};
+      persist();
+    } catch (e) {
+      state = defaults();
+      saveAvailable = false;
+      message('Lagret data kunne ikke leses. Den er ikke overskrevet. Eksporter eller reparer data før du fortsetter; import kan erstatte den.', true);
+    }
+  }
+  function changed() {
+    if (saveAvailable) persist();
+    else message('Automatisk lagring er stoppet. Last ned sikkerhetskopi eller importer en gyldig kopi.', true);
+    render();
+  }
+  function roomById(id) { return state.rooms.find(r => r.id === id); }
+  function seatIndex(rooms = state.rooms) {
+    const map = new Map();
+    rooms.forEach(room => room.items.filter(i => i.type === 'seat').forEach(item => map.set(item.id, {room, item})));
+    return map;
+  }
+  function studentName(id, students = state.students) { return students.find(s => s.id === id)?.name || 'Ukjent elev'; }
+  function removeInvalidReferences() {
+    const seats = seatIndex(), students = new Set(state.students.map(s => s.id));
+    for (const [seat, student] of Object.entries(state.assignment)) if (!seats.has(seat) || !students.has(student)) delete state.assignment[seat];
+  }
+  function renderRoomEditor() {
+    const list = $('room-list'); list.replaceChildren();
+    state.rooms.forEach(room => {
+      const row = node('div', undefined, 'room-list-row');
+      const choose = button(room.name, () => { selectedRoom = room.id; selectedItem = null; moveItem = false; render(); }, room.id === selectedRoom ? 'active' : '');
+      choose.setAttribute('aria-pressed', String(room.id === selectedRoom));
+      row.append(choose); list.append(row);
+    });
+    const room = roomById(selectedRoom);
+    $('editor-empty').hidden = !!room;
+    $('editor').hidden = !room;
+    if (!room) return;
+    $('room-name').value = room.name;
+    const grid = $('editor-grid'); grid.replaceChildren();
+    for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
+      const item = room.items.find(i => i.x === x && i.y === y);
+      const cell = button(item ? (item.label || TYPES[item.type]) : '+', () => {
+        if (moveItem && selectedItem) {
+          if (item && item.id !== selectedItem) { message('Velg en ledig rute for å flytte elementet.', true); return; }
+          const moving = room.items.find(i => i.id === selectedItem);
+          if (moving) { moving.x = x; moving.y = y; }
+          moveItem = false; changed(); return;
+        }
+        if (item) { selectedItem = item.id; renderRoomEditor(); return; }
+        const type = $('new-type').value;
+        const count = room.items.filter(i => i.type === type).length + 1;
+        const added = {id: uid(), type, x, y, label: TYPES[type] + ' ' + count, zone: '', table: ''};
+        room.items.push(added); selectedItem = added.id; changed();
+      }, 'grid-cell ' + (item ? 'item ' + item.type : 'empty') + (item && item.id === selectedItem ? ' selected' : ''));
+      cell.setAttribute('aria-label', (item ? TYPES[item.type] + ': ' + item.label : 'Ledig rute') + ', kolonne ' + (x + 1) + ', rad ' + (y + 1));
+      grid.appendChild(cell);
+    }
+    const item = room.items.find(i => i.id === selectedItem);
+    $('item-fields').hidden = !item;
+    $('move-help').textContent = moveItem ? 'Velg en ledig rute i rutenettet for å flytte elementet.' : 'Velg et element for å redigere eller flytte det. Velg type og trykk på en ledig rute for å legge til.';
+    if (item) {
+      $('item-title').textContent = TYPES[item.type] + ' · kolonne ' + (item.x + 1) + ', rad ' + (item.y + 1);
+      $('item-label').value = item.label;
+      $('item-zone').value = item.zone;
+      $('item-table').value = item.table;
+      $('seat-fields').hidden = item.type !== 'seat';
+      $('move-item').textContent = moveItem ? 'Avbryt flytting' : 'Flytt element';
+    }
+  }
+  function syncStudentDraft() {
+    $('student-input').value = state.students.map(s => s.name).join('\n');
+  }
+  function renderStudents() {
+    $('student-count').textContent = state.students.length + ' elever · ' + seatIndex().size + ' plasser';
+  }
+  function targetOptions(select, rule) {
+    if (rule.kind === 'student') state.students.filter(s => s.id !== rule.student).forEach(s => option(select, s.id, s.name));
+    else if (rule.scope === 'room') state.rooms.forEach(r => option(select, r.id, r.name));
+    else if (rule.scope === 'seat') state.rooms.forEach(r => r.items.filter(i => i.type === 'seat').forEach(i => option(select, i.id, r.name + ' · ' + i.label)));
+    else [...new Set(state.rooms.flatMap(r => r.items.filter(i => i.type === 'seat' && i.zone).map(i => i.zone)))].sort().forEach(z => option(select, z, z));
+  }
+  function renderRules() {
+    const container = $('rules'); container.replaceChildren();
+    state.rules.forEach(rule => {
+      const row = node('div', undefined, 'rule-row');
+      function select(label, entries, value, onChange) {
+        const wrap = node('label', label), el = node('select');
+        entries.forEach(([v, t]) => option(el, v, t));
+        el.value = value;
+        el.addEventListener('change', () => onChange(el.value));
+        wrap.appendChild(el); row.appendChild(wrap);
+      }
+      const studentOptions = state.students.map(s => [s.id, s.name]);
+      if (!state.students.some(s => s.id === rule.student)) studentOptions.unshift([rule.student, 'Mangler elev – velg en annen']);
+      select('Elev', studentOptions, rule.student, v => { rule.student = v; changed(); });
+      select('Gjelder', [['location', 'Plassering'], ['student', 'Annen elev']], rule.kind, v => { rule.kind = v; rule.scope = v === 'location' ? 'room' : 'table'; rule.target = ''; changed(); });
+      select('Relasjon', [['with', 'Med / i'], ['not', 'Ikke med / i']], rule.relation, v => { rule.relation = v; changed(); });
+      select('Område', rule.kind === 'location' ? [['room', 'Rom'], ['zone', 'Sone'], ['seat', 'Plass']] : [['room', 'Rom'], ['table', 'Bord'], ['neighbor', 'Nabo']], rule.scope, v => { rule.scope = v; rule.target = ''; changed(); });
+      const targetWrap = node('label', 'Mål'), target = node('select');
+      option(target, '', 'Velg mål'); targetOptions(target, rule); target.value = rule.target;
+      if (rule.target && target.value !== rule.target) { option(target, rule.target, 'Mangler mål – velg et annet'); target.value = rule.target; }
+      target.addEventListener('change', () => { rule.target = target.value; changed(); });
+      targetWrap.appendChild(target); row.appendChild(targetWrap);
+      select('Prioritet', [['required', 'Må'], ['preferred', 'Ønsket']], rule.strength, v => { rule.strength = v; changed(); });
+      row.appendChild(button('Fjern', () => { state.rules = state.rules.filter(r => r.id !== rule.id); changed(); }, 'danger'));
+      container.appendChild(row);
+    });
+    $('no-rules').hidden = !!state.rules.length;
+  }
+  function renderMaps() {
+    const container = $('maps'); container.replaceChildren();
+    state.rooms.forEach(room => {
+      const card = node('article', undefined, 'map-card');
+      if (printRoom === room.id) card.classList.add('print-selected');
+      const heading = node('div', undefined, 'map-heading');
+      heading.append(node('h3', room.name), button('Skriv ut kart', () => { printRoom = room.id; document.body.classList.remove('print-blank'); renderMaps(); window.print(); }, 'print-button'),
+        button('Skriv ut tom mal', () => { printRoom = room.id; document.body.classList.add('print-blank'); renderMaps(); window.print(); }, 'print-button'));
+      card.appendChild(heading);
+      const grid = node('div', undefined, 'map-grid');
+      for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
+        const item = room.items.find(i => i.x === x && i.y === y);
+        if (!item) { grid.appendChild(node('div', '', 'map-empty')); continue; }
+        if (item.type !== 'seat') { grid.appendChild(node('div', item.label || TYPES[item.type], 'map-object ' + item.type)); continue; }
+        const occupant = state.assignment[item.id];
+        const seat = button('', () => swapClick(item.id), 'map-seat' + (selectedSeat === item.id ? ' selected' : ''));
+        const name = node('strong', occupant ? studentName(occupant) : 'Ledig', 'occupant');
+        seat.append(node('span', item.label, 'seat-label'), name);
+        if (item.table || item.zone) seat.appendChild(node('small', [item.table, item.zone].filter(Boolean).join(' · ')));
+        seat.draggable = !!occupant;
+        seat.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', item.id); e.dataTransfer.effectAllowed = 'move'; });
+        seat.addEventListener('dragover', e => e.preventDefault());
+        seat.addEventListener('drop', e => { e.preventDefault(); swap(e.dataTransfer.getData('text/plain'), item.id); });
+        grid.appendChild(seat);
+      }
+      card.appendChild(grid); container.appendChild(card);
+    });
+    renderValidation();
+  }
+  function swapClick(id) {
+    if (!selectedSeat) { selectedSeat = id; renderMaps(); }
+    else { const from = selectedSeat; selectedSeat = null; if (from !== id) swap(from, id); else renderMaps(); }
+  }
+  function swap(from, to) {
+    const seats = seatIndex();
+    if (!seats.has(from) || !seats.has(to) || from === to) return;
+    const a = state.assignment[from], b = state.assignment[to];
+    if (b) state.assignment[from] = b; else delete state.assignment[from];
+    if (a) state.assignment[to] = a; else delete state.assignment[to];
+    selectedSeat = null; changed();
+  }
+  function renderValidation(extra = []) {
+    const box = $('validation'); box.replaceChildren();
+    const issues = [...extra];
+    if (state.students.length > seatIndex().size) issues.push('For få plasser: ' + state.students.length + ' elever og ' + seatIndex().size + ' plasser.');
+    if (state.rules.some(r => !r.target)) issues.push('Velg et mål for alle regler før generering.');
+    if (!window.SeatingEngine) issues.push('Genereringsmotoren er ikke tilgjengelig.');
+    else {
+      try { issues.push(...window.SeatingEngine.validate(state, state.assignment)); }
+      catch (e) { issues.push('Kunne ikke validere kartet: ' + e.message); }
+    }
+    if (!issues.length) box.appendChild(node('p', 'Ingen regelbrudd funnet.', 'success'));
+    else { const ul = node('ul'); issues.forEach(issue => ul.appendChild(node('li', String(issue)))); box.appendChild(ul); }
+  }
+  function renderHistory() {
+    const list = $('history-list'); list.replaceChildren();
+    state.history.forEach(snapshot => {
+      const row = node('div', undefined, 'history-row');
+      row.append(node('span', snapshot.name + ' · ' + new Date(snapshot.date).toLocaleString('no-NO')),
+        button('Åpne', () => {
+          if (!confirm('Åpne dette kartet? Nåværende rom, elever, regler, kart og ulagret elevliste erstattes. Lagre et øyeblikksbilde først om du vil beholde dem.')) return;
+          state.rooms = copy(snapshot.rooms); state.students = copy(snapshot.students);
+          state.rules = copy(snapshot.rules); state.assignment = copy(snapshot.assignment);
+          selectedRoom = state.rooms[0]?.id; selectedItem = null; selectedSeat = null; syncStudentDraft(); changed();
+        }),
+        button('Slett', () => {
+          if (!confirm('Slette øyeblikksbildet «' + snapshot.name + '»?')) return;
+          state.history = state.history.filter(h => h.id !== snapshot.id); changed();
+        }, 'danger'));
+      list.appendChild(row);
+    });
+    $('no-history').hidden = !!state.history.length;
+    for (const id of ['compare-a', 'compare-b']) {
+      const select = $(id), previous = select.value; select.replaceChildren();
+      option(select, '', 'Velg øyeblikksbilde');
+      state.history.forEach(h => option(select, h.id, h.name + ' · ' + new Date(h.date).toLocaleDateString('no-NO')));
+      select.value = state.history.some(h => h.id === previous) ? previous : '';
+    }
+  }
+  function render() { renderRoomEditor(); renderStudents(); renderRules(); renderMaps(); renderHistory(); legacyNotice(); }
+  function generate() {
+    if (state.students.length > seatIndex().size) { renderValidation(); message('Legg til flere plasser før du genererer.', true); return; }
+    if (state.rules.some(r => !r.target)) { renderValidation(); message('Fullfør alle reglene før du genererer.', true); return; }
+    if (!window.SeatingEngine) { message('Genereringsmotoren mangler.', true); return; }
+    try {
+      const result = window.SeatingEngine.generate(copy(state));
+      if (result.error) { message(String(result.error), true); renderValidation(result.warnings || []); return; }
+      const candidate = copy(state); candidate.assignment = result.assignment;
+      validateBackup(candidate);
+      state.assignment = candidate.assignment; selectedSeat = null;
+      changed(); renderValidation(result.warnings || []);
+      if (saveAvailable) message('Nytt kart er generert.');
+    } catch (e) { message('Kunne ikke generere et gyldig kart: ' + e.message, true); }
+  }
+  function validateBackup(input) {
+    const fail = () => { throw new Error('Ugyldig sikkerhetskopi'); };
+    const str = s => typeof s === 'string' && s.length <= 500;
+    const id = s => str(s) && s.length > 0 && !['__proto__', 'prototype', 'constructor'].includes(s);
+    const obj = o => o && typeof o === 'object' && !Array.isArray(o);
+    function checkData(data) {
+      if (!obj(data) || !Array.isArray(data.rooms) || !Array.isArray(data.students) || !Array.isArray(data.rules) || !obj(data.assignment) || data.rooms.length > 100 || data.students.length > 5000 || data.rules.length > 10000) fail();
+      const ids = new Set(), seats = new Set(), students = new Set();
+      const unique = value => { if (!id(value) || ids.has(value)) fail(); ids.add(value); };
+      data.rooms.forEach(room => {
+        if (!obj(room) || !str(room.name) || !Array.isArray(room.items) || room.items.length > SIZE * SIZE) fail();
+        unique(room.id);
+        const cells = new Set();
+        room.items.forEach(item => {
+          if (!obj(item) || !Object.hasOwn(TYPES, item.type) || !Number.isInteger(item.x) || !Number.isInteger(item.y) || item.x < 0 || item.y < 0 || item.x >= SIZE || item.y >= SIZE || !str(item.label) || !str(item.zone) || !str(item.table)) fail();
+          unique(item.id);
+          const cell = item.x + ',' + item.y; if (cells.has(cell)) fail(); cells.add(cell);
+          if (item.type === 'seat') seats.add(item.id);
+        });
+      });
+      data.students.forEach(s => { if (!obj(s) || !str(s.name) || !s.name.trim()) fail(); unique(s.id); students.add(s.id); });
+      data.rules.forEach(r => {
+        if (!obj(r) || !id(r.student) || !['location', 'student'].includes(r.kind) || !['with', 'not'].includes(r.relation) || !['required', 'preferred'].includes(r.strength) || !str(r.target)) fail();
+        unique(r.id);
+        if (r.kind === 'location' ? !['room', 'zone', 'seat'].includes(r.scope) : !['room', 'table', 'neighbor'].includes(r.scope)) fail();
+      });
+      const assigned = new Set();
+      Object.entries(data.assignment).forEach(([seat, student]) => { if (!seats.has(seat) || !students.has(student) || assigned.has(student)) fail(); assigned.add(student); });
+    }
+    checkData(input);
+    if (input.legacyHistoryPairsRaw !== undefined && input.legacyHistoryPairsRaw !== null && typeof input.legacyHistoryPairsRaw !== 'string') fail();
+    if (input.legacyHistoryPairs !== undefined && (!obj(input.legacyHistoryPairs) || Object.values(input.legacyHistoryPairs).some(n => typeof n !== 'number' || !Number.isFinite(n) || n < 0))) fail();
+    if (!Array.isArray(input.history) || input.history.length > 1000) fail();
+    const historyIds = new Set();
+    input.history.forEach(h => {
+      if (!obj(h) || !id(h.id) || historyIds.has(h.id) || !str(h.name) || !h.name.trim() || !str(h.date) || !Number.isFinite(Date.parse(h.date))) fail();
+      historyIds.add(h.id); checkData(h);
+    });
+    const result = copy(input);
+    if (!Object.hasOwn(result, 'legacyHistoryPairs') && Object.hasOwn(result, 'legacyHistoryPairsRaw')) result.legacyHistoryPairs = legacyPairs(result.legacyHistoryPairsRaw) || {};
+    return result;
+  }
+  window.addEventListener('DOMContentLoaded', () => {
+    load(); selectedRoom = state.rooms[0]?.id; syncStudentDraft(); render();
+    $('add-room').onclick = () => {
+      const name = prompt('Navn på nytt rom:');
+      if (!name || !name.trim()) return;
+      if (name.length > 500 || state.rooms.length >= 100) { message('Romnavnet er for langt, eller romgrensen er nådd.', true); return; }
+      const room = {id: uid(), name: name.trim(), items: []}; state.rooms.push(room); selectedRoom = room.id; selectedItem = null; changed();
+    };
+    $('room-name').onchange = e => { const room = roomById(selectedRoom); if (room && e.target.value.trim()) { room.name = e.target.value.trim(); changed(); } else renderRoomEditor(); };
+    $('delete-room').onclick = () => {
+      const room = roomById(selectedRoom);
+      if (!room || !confirm('Slette ' + room.name + '? Plasseringer fjernes fra gjeldende kart. Reglene beholdes og må eventuelt rettes før generering. Lagrede øyeblikksbilder beholdes.')) return;
+      state.rooms = state.rooms.filter(r => r.id !== room.id); removeInvalidReferences(); selectedRoom = state.rooms[0]?.id; selectedItem = null; changed();
+    };
+    $('item-label').onchange = e => { const item = roomById(selectedRoom)?.items.find(i => i.id === selectedItem); if (item) { item.label = e.target.value.trim(); changed(); } };
+    for (const field of ['zone', 'table']) $('item-' + field).onchange = e => {
+      const item = roomById(selectedRoom)?.items.find(i => i.id === selectedItem);
+      if (!item) return;
+      const value = e.target.value.trim();
+      item[field] = value; if (field === 'zone') removeInvalidReferences(); changed();
+    };
+    $('move-item').onclick = () => { moveItem = !moveItem; renderRoomEditor(); };
+    $('delete-item').onclick = () => {
+      const room = roomById(selectedRoom), item = room?.items.find(i => i.id === selectedItem);
+      if (!item || !confirm('Slette elementet? Plasseringen fjernes. Reglene beholdes og må eventuelt rettes før generering.')) return;
+      room.items = room.items.filter(i => i.id !== item.id); selectedItem = null; moveItem = false; removeInvalidReferences(); changed();
+    };
+    $('save-students').onclick = () => {
+      const names = $('student-input').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      if (names.some(n => n.length > 500) || names.length > 5000) { message('Elevlisten er for stor eller inneholder for lange navn.', true); return; }
+      const buckets = new Map();
+      state.students.forEach(s => { if (!buckets.has(s.name)) buckets.set(s.name, []); buckets.get(s.name).push(s); });
+      const students = names.map(name => buckets.get(name)?.shift() || {id: uid(), name});
+      if (state.students.some(s => !students.some(n => n.id === s.id)) && !confirm('Elever er fjernet eller omdøpt. Deres plasseringer fjernes. Reglene beholdes og må eventuelt rettes før generering. Lagrede øyeblikksbilder beholdes. Fortsette?')) return;
+      state.students = students; removeInvalidReferences(); syncStudentDraft(); changed();
+    };
+    $('add-rule').onclick = () => {
+      if (!state.students.length) { message('Legg til elever før du oppretter regler.', true); return; }
+      state.rules.push({id: uid(), student: state.students[0].id, kind: 'location', target: '', relation: 'with', scope: 'room', strength: 'required'}); changed();
+    };
+    $('generate').onclick = generate;
+    $('save-snapshot').onclick = () => {
+      if (!saveAvailable) { message('Automatisk lagring er stoppet. Øyeblikksbildet ble ikke lagret.', true); return; }
+      const name = $('snapshot-name').value.trim();
+      if (!name || name.length > 500) { message('Skriv inn et navn på øyeblikksbildet (maks 500 tegn).', true); return; }
+      if (state.history.length >= 1000) { message('Maksimalt 1000 øyeblikksbilder kan lagres.', true); return; }
+      const snapshot = {id: uid(), name, date: new Date().toISOString(), rooms: copy(state.rooms), students: copy(state.students), rules: copy(state.rules), assignment: copy(state.assignment)};
+      state.history.push(snapshot);
+      if (!persist()) { state.history.pop(); message('Øyeblikksbildet ble ikke lagret. Frigjør lagringsplass eller last ned en sikkerhetskopi.', true); return; }
+      $('snapshot-name').value = ''; message('Øyeblikksbildet er lagret.'); renderHistory();
+    };
+    $('compare').onclick = () => {
+      const a = state.history.find(h => h.id === $('compare-a').value), b = state.history.find(h => h.id === $('compare-b').value);
+      const out = $('comparison'); out.replaceChildren();
+      if (!a || !b) { out.appendChild(node('p', 'Velg to øyeblikksbilder.')); return; }
+      function locations(h) {
+        const seats = seatIndex(h.rooms), map = new Map();
+        Object.entries(h.assignment).forEach(([id, student]) => {
+          const place = seats.get(id);
+          if (place) map.set(student, {seat: id, room: place.room.id, x: place.item.x, y: place.item.y,
+            text: place.room.name + ' · ' + place.item.label + ' (kolonne ' + (place.item.x + 1) + ', rad ' + (place.item.y + 1) + ')'});
+        });
+        return map;
+      }
+      const left = locations(a), right = locations(b), ids = new Set([...left.keys(), ...right.keys()]);
+      const ul = node('ul');
+      ids.forEach(id => {
+        const from = left.get(id), to = right.get(id);
+        if (from?.seat !== to?.seat || from?.room !== to?.room || from?.x !== to?.x || from?.y !== to?.y) {
+          ul.appendChild(node('li', studentName(id, b.students.concat(a.students)) + ': ' + (from?.text || 'ikke plassert') + ' → ' + (to?.text || 'ikke plassert')));
+        }
+      });
+      out.appendChild(ul.childNodes.length ? ul : node('p', 'Ingen endrede elevplasseringer.'));
+    };
+    $('export').onclick = () => {
+      const blob = new Blob([JSON.stringify({format: 'klassekartgenerator', version: 2, data: state}, null, 2)], {type: 'application/json'});
+      const link = node('a'); link.href = URL.createObjectURL(blob); link.download = 'klassekart-sikkerhetskopi.json'; link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    };
+    $('import').onchange = async e => {
+      const file = e.target.files[0]; e.target.value = '';
+      if (!file) return;
+      try {
+        if (file.size > 10 * 1024 * 1024) throw new Error('Filen er større enn 10 MB');
+        const parsed = JSON.parse(await file.text());
+        if (!objEnvelope(parsed)) throw new Error('Ukjent filformat');
+        const restored = validateBackup(parsed.data);
+        if (!confirm('Erstatte alle nåværende data, inkludert lagrede øyeblikksbilder og ulagret elevliste, med sikkerhetskopien? Last ned en kopi først hvis de skal beholdes.')) return;
+        localStorage.setItem(KEY, JSON.stringify(restored));
+        state = restored; saveAvailable = true; selectedRoom = state.rooms[0]?.id; selectedItem = null; selectedSeat = null;
+        syncStudentDraft(); message('Sikkerhetskopien er gjenopprettet.'); render();
+      } catch (err) { message('Sikkerhetskopien ble ikke gjenopprettet: ' + err.message + '. Eksisterende data er uendret.', true); }
+    };
+    $('clear').onclick = () => {
+      if (!confirm('Slette alle lokale data, inkludert øyeblikksbilder og gamle elev- og pardata? Last ned sikkerhetskopi først. Dette kan ikke angres.')) return;
+      try { localStorage.removeItem(KEY); localStorage.removeItem('students'); localStorage.removeItem('historyPairs'); state = defaults(); saveAvailable = true; selectedRoom = state.rooms[0].id; selectedItem = null; selectedSeat = null; syncStudentDraft(); persist(); render(); if (saveAvailable) message('Lokale data er slettet.'); }
+      catch (e) { message('Kunne ikke slette lokale data: ' + e.message, true); }
+    };
+    window.addEventListener('afterprint', () => { document.body.classList.remove('print-blank'); printRoom = null; renderMaps(); });
+  });
+  function objEnvelope(value) { return value && typeof value === 'object' && value.format === 'klassekartgenerator' && value.version === 2; }
+  </script>
+</head>
+<body>
+  <header><div class="wrap"><p class="eyebrow">Planlegg sammen, lokalt</p><h1>Klassekartgenerator</h1><p>Lag rom, plasser elever og ta vare på kart for senere perioder.</p></div></header>
+  <main class="wrap">
+    <p class="privacy"><strong>Personvern:</strong> Data lagres kun lokalt i denne nettleseren, ikke på en server. En JSON-sikkerhetskopi inneholder elevdata; oppbevar den sikkert. Nettleserdata kan slettes eller være utilgjengelige på andre enheter.</p>
+    <p id="legacy" class="notice" hidden>Gamle pardata (historyPairs) inneholder bare antall elevpar, ikke komplette kart, og kan ikke åpnes eller sammenlignes. Gyldige pardata brukes ved generering for elever med entydige navn. Originalen beholdes i nettleseren; en migrert kopi inngår i JSON-sikkerhetskopien.</p>
+    <p id="status" class="notice" role="status" aria-live="polite">Endringer lagres lokalt i nettleseren.</p>
+    <section class="panel"><div class="section-title"><div><p class="eyebrow">1 · Rom</p><h2>Bygg rommene</h2></div><button id="add-room">+ Nytt rom</button></div>
+      <div class="editor-layout"><div><h3>Romliste</h3><div id="room-list"></div></div><div>
+        <p id="editor-empty">Opprett et rom for å begynne.</p>
+        <div id="editor" hidden><div class="toolbar"><label>Romnavn <input id="room-name" maxlength="500"></label><button id="delete-room" class="danger">Slett rom</button></div>
+          <div class="toolbar"><label>Legg til <select id="new-type"><option value="seat">Plass</option><option value="board">Tavle</option><option value="door">Dør</option><option value="window">Vindu</option></select></label><p id="move-help"></p></div>
+          <div id="editor-grid" class="editor-grid" aria-label="Romredigering"></div>
+          <div id="item-fields" class="item-fields" hidden><h3 id="item-title"></h3><div class="toolbar"><label>Navn <input id="item-label" maxlength="500"></label><span id="seat-fields"><label>Sone <input id="item-zone" maxlength="500"></label><label>Bord <input id="item-table" maxlength="500"></label></span><button id="move-item">Flytt element</button><button id="delete-item" class="danger">Slett element</button></div></div>
+        </div></div></div>
+    </section>
+    <section class="panel"><p class="eyebrow">2 · Elever og regler</p><h2>Hvem skal sitte hvor?</h2><div class="student-layout"><div><label for="student-input">Én elev per linje</label><textarea id="student-input" rows="8"></textarea><div class="toolbar"><button id="save-students">Lagre elevliste</button><span id="student-count"></span></div><p class="hint">Lagre listen før du lager regler eller genererer. Ved navneendring regnes eleven som ny.</p></div><div><h3>Regler</h3><p class="hint">«Må» er et krav, «Ønsket» er en preferanse. Nabo betyr én rute vannrett eller loddrett i samme rom. Bordnavn gjelder innenfor hvert rom.</p><div id="rules"></div><p id="no-rules">Ingen regler ennå.</p><button id="add-rule">+ Legg til regel</button></div></div></section>
+    <section class="panel maps-panel"><div class="section-title"><div><p class="eyebrow">3 · Kart</p><h2>Generer og juster</h2></div><button id="generate" class="primary">Generer nytt kart</button></div><p>Generering erstatter gjeldende plasseringer. Dra en elev til en annen plass for å bytte, også til en ledig plass. Du kan også trykke på to plasser etter hverandre.</p><div id="validation" class="validation" aria-live="polite"></div><div id="maps" class="maps"></div></section>
+    <section class="panel"><p class="eyebrow">4 · Historikk</p><h2>Lagre og sammenlign perioder</h2><div class="toolbar"><label>Navn på øyeblikksbilde <input id="snapshot-name" maxlength="500" placeholder="For eksempel vår 2026"></label><button id="save-snapshot">Lagre øyeblikksbilde</button></div><p class="hint">Et øyeblikksbilde lagrer rom, elever, regler og plasseringer. Åpning erstatter gjeldende kart, men ikke historikken.</p><p id="no-history">Ingen lagrede øyeblikksbilder.</p><div id="history-list"></div><div class="toolbar"><label>Før <select id="compare-a"></select></label><label>Etter <select id="compare-b"></select></label><button id="compare">Sammenlign plasseringer</button></div><div id="comparison" aria-live="polite"></div></section>
+    <section class="panel"><p class="eyebrow">5 · Data</p><h2>Sikkerhetskopi og sletting</h2><p>Last ned en JSON-kopi for å flytte eller sikre dataene. Gjenoppretting erstatter nåværende data og historikk.</p><div class="toolbar"><button id="export">Last ned JSON</button><label class="file-button">Gjenopprett JSON <input id="import" type="file" accept=".json,application/json"></label><button id="clear" class="danger">Slett alle lokale data</button></div></section>
+  </main>
+</body>
+</html>
