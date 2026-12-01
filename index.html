@@ -164,8 +164,10 @@
       $('move-item').textContent = moveItem ? 'Avbryt flytting' : 'Flytt element';
     }
   }
-  function renderStudents() {
+  function syncStudentDraft() {
     $('student-input').value = state.students.map(s => s.name).join('\n');
+  }
+  function renderStudents() {
     $('student-count').textContent = state.students.length + ' elever · ' + seatIndex().size + ' plasser';
   }
   function targetOptions(select, rule) {
@@ -262,10 +264,10 @@
       const row = node('div', undefined, 'history-row');
       row.append(node('span', snapshot.name + ' · ' + new Date(snapshot.date).toLocaleString('no-NO')),
         button('Åpne', () => {
-          if (!confirm('Åpne dette kartet? Nåværende rom, elever, regler og kart erstattes. Lagre et øyeblikksbilde først om du vil beholde dem.')) return;
+          if (!confirm('Åpne dette kartet? Nåværende rom, elever, regler, kart og ulagret elevliste erstattes. Lagre et øyeblikksbilde først om du vil beholde dem.')) return;
           state.rooms = copy(snapshot.rooms); state.students = copy(snapshot.students);
           state.rules = copy(snapshot.rules); state.assignment = copy(snapshot.assignment);
-          selectedRoom = state.rooms[0]?.id; selectedItem = null; selectedSeat = null; changed();
+          selectedRoom = state.rooms[0]?.id; selectedItem = null; selectedSeat = null; syncStudentDraft(); changed();
         }),
         button('Slett', () => {
           if (!confirm('Slette øyeblikksbildet «' + snapshot.name + '»?')) return;
@@ -339,7 +341,7 @@
     return result;
   }
   window.addEventListener('DOMContentLoaded', () => {
-    load(); selectedRoom = state.rooms[0]?.id; render();
+    load(); selectedRoom = state.rooms[0]?.id; syncStudentDraft(); render();
     $('add-room').onclick = () => {
       const name = prompt('Navn på nytt rom:');
       if (!name || !name.trim()) return;
@@ -372,7 +374,7 @@
       state.students.forEach(s => { if (!buckets.has(s.name)) buckets.set(s.name, []); buckets.get(s.name).push(s); });
       const students = names.map(name => buckets.get(name)?.shift() || {id: uid(), name});
       if (state.students.some(s => !students.some(n => n.id === s.id)) && !confirm('Elever er fjernet eller omdøpt. Deres plasseringer fjernes. Reglene beholdes og må eventuelt rettes før generering. Lagrede øyeblikksbilder beholdes. Fortsette?')) return;
-      state.students = students; removeInvalidReferences(); changed();
+      state.students = students; removeInvalidReferences(); syncStudentDraft(); changed();
     };
     $('add-rule').onclick = () => {
       if (!state.students.length) { message('Legg til elever før du oppretter regler.', true); return; }
@@ -396,14 +398,19 @@
       function locations(h) {
         const seats = seatIndex(h.rooms), map = new Map();
         Object.entries(h.assignment).forEach(([id, student]) => {
-          const place = seats.get(id); if (place) map.set(student, {key: id, text: place.room.name + ' · ' + place.item.label});
+          const place = seats.get(id);
+          if (place) map.set(student, {seat: id, room: place.room.id, x: place.item.x, y: place.item.y,
+            text: place.room.name + ' · ' + place.item.label + ' (kolonne ' + (place.item.x + 1) + ', rad ' + (place.item.y + 1) + ')'});
         });
         return map;
       }
       const left = locations(a), right = locations(b), ids = new Set([...left.keys(), ...right.keys()]);
       const ul = node('ul');
       ids.forEach(id => {
-        if (left.get(id)?.key !== right.get(id)?.key) ul.appendChild(node('li', studentName(id, b.students.concat(a.students)) + ': ' + (left.get(id)?.text || 'ikke plassert') + ' → ' + (right.get(id)?.text || 'ikke plassert')));
+        const from = left.get(id), to = right.get(id);
+        if (from?.seat !== to?.seat || from?.room !== to?.room || from?.x !== to?.x || from?.y !== to?.y) {
+          ul.appendChild(node('li', studentName(id, b.students.concat(a.students)) + ': ' + (from?.text || 'ikke plassert') + ' → ' + (to?.text || 'ikke plassert')));
+        }
       });
       out.appendChild(ul.childNodes.length ? ul : node('p', 'Ingen endrede elevplasseringer.'));
     };
@@ -419,15 +426,15 @@
         const parsed = JSON.parse(await file.text());
         if (!objEnvelope(parsed)) throw new Error('Ukjent filformat');
         const restored = validateBackup(parsed.data);
-        if (!confirm('Erstatte alle nåværende data, inkludert lagrede øyeblikksbilder, med sikkerhetskopien? Last ned en kopi først hvis de skal beholdes.')) return;
+        if (!confirm('Erstatte alle nåværende data, inkludert lagrede øyeblikksbilder og ulagret elevliste, med sikkerhetskopien? Last ned en kopi først hvis de skal beholdes.')) return;
         localStorage.setItem(KEY, JSON.stringify(restored));
         state = restored; saveAvailable = true; selectedRoom = state.rooms[0]?.id; selectedItem = null; selectedSeat = null;
-        message('Sikkerhetskopien er gjenopprettet.'); render();
+        syncStudentDraft(); message('Sikkerhetskopien er gjenopprettet.'); render();
       } catch (err) { message('Sikkerhetskopien ble ikke gjenopprettet: ' + err.message + '. Eksisterende data er uendret.', true); }
     };
     $('clear').onclick = () => {
       if (!confirm('Slette alle lokale data, inkludert øyeblikksbilder og gamle elev- og pardata? Last ned sikkerhetskopi først. Dette kan ikke angres.')) return;
-      try { localStorage.removeItem(KEY); localStorage.removeItem('students'); localStorage.removeItem('historyPairs'); state = defaults(); saveAvailable = true; selectedRoom = state.rooms[0].id; selectedItem = null; selectedSeat = null; persist(); render(); if (saveAvailable) message('Lokale data er slettet.'); }
+      try { localStorage.removeItem(KEY); localStorage.removeItem('students'); localStorage.removeItem('historyPairs'); state = defaults(); saveAvailable = true; selectedRoom = state.rooms[0].id; selectedItem = null; selectedSeat = null; syncStudentDraft(); persist(); render(); if (saveAvailable) message('Lokale data er slettet.'); }
       catch (e) { message('Kunne ikke slette lokale data: ' + e.message, true); }
     };
     window.addEventListener('afterprint', () => { document.body.classList.remove('print-blank'); printRoom = null; renderMaps(); });
