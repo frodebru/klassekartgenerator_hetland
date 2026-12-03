@@ -82,8 +82,10 @@
       const key = keyOf(student.id);
       if (students.has(key)) errors.push('Duplikat elev-ID: ' + key + '.');
       else {
+        const gender = student.gender === undefined ? 'unspecified' : student.gender;
+        if (!['boy', 'girl', 'unspecified'].includes(gender)) errors.push('Elev ' + key + ' har ugyldig kjønn.');
         students.set(key, people.length);
-        people.push({ id: student.id, key, name: student.name || key });
+        people.push({ id: student.id, key, name: student.name || key, gender });
       }
     });
     const seatById = new Map(seats.map((seat, i) => [seat.key, i]));
@@ -327,10 +329,25 @@
       'De påkrevde reglene kan ikke oppfylles med de tilgjengelige plassene.' };
 
     function score() {
-      let violations = 0, repeats = 0;
+      let violations = 0, balance = 0, repeats = 0;
       preferred.forEach(rule => {
         if (!satisfies(rule, model.seats[positions[rule.student]],
           rule.kind === 'student' ? model.seats[positions[rule.target]] : null)) violations++;
+      });
+      const genderCounts = new Map();
+      let totalBoys = 0, totalGirls = 0;
+      positions.forEach((seatIndex, person) => {
+        const gender = model.people[person].gender;
+        if (gender === 'unspecified') return;
+        const seat = model.seats[seatIndex];
+        const bucket = seat.room + '\u0000' + (seat.table ? 'table:' + seat.table : 'untabled');
+        let counts = genderCounts.get(bucket);
+        if (!counts) { counts = { boys: 0, girls: 0 }; genderCounts.set(bucket, counts); }
+        if (gender === 'boy') { counts.boys++; totalBoys++; }
+        else { counts.girls++; totalGirls++; }
+      });
+      if (totalBoys && totalGirls) genderCounts.forEach(counts => {
+        balance += Math.abs(counts.boys * totalGirls - counts.girls * totalBoys);
       });
       for (let i = 0; i < n; i++) {
         const seat = model.seats[positions[i]];
@@ -343,14 +360,14 @@
           if (matches('neighbor', seat, other)) repeats += counts.neighbor;
         }
       }
-      return [violations, repeats];
+      return [violations, balance, repeats];
     }
     let best = score();
     const optimizeDeadline = Date.now() + OPTIMIZE_MS;
     const occupants = Array(m).fill(-1);
     positions.forEach((seat, person) => { occupants[seat] = person; });
     for (let attempt = 0; attempt < MAX_SWAPS && Date.now() < optimizeDeadline &&
-      (best[0] || best[1]) && n && m > 1; attempt++) {
+      (best[0] || best[1] || best[2]) && n && m > 1; attempt++) {
       const person = Math.floor(Math.random() * n);
       const oldSeat = positions[person], newSeat = Math.floor(Math.random() * m);
       if (oldSeat === newSeat) continue;
@@ -360,7 +377,9 @@
       const valid = domains[person].includes(newSeat) && allowed(person, newSeat) &&
         (other === -1 || (domains[other].includes(oldSeat) && allowed(other, oldSeat)));
       const next = valid ? score() : null;
-      if (next && (next[0] < best[0] || (next[0] === best[0] && next[1] < best[1]))) {
+      if (next && (next[0] < best[0] ||
+          (next[0] === best[0] && (next[1] < best[1] ||
+            (next[1] === best[1] && next[2] < best[2]))))) {
         best = next;
         occupants[newSeat] = person;
         occupants[oldSeat] = other;

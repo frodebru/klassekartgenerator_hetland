@@ -31,11 +31,13 @@ test('rejects malformed references, duplicate IDs and positions', () => {
   const state = fixture();
   state.rules.push(rule('bad', 'missing', 'location', 's0', 'with', 'seat'));
   state.rules.push(rule('bad2', 'A', 'student', undefined, 'with', 'neighbor'));
+  state.students[0].gender = 'unknown';
   state.rooms[0].items.push({ id: 's0', type: 'seat', x: 0, y: 0 });
   const result = engine.generate(state);
   assert.equal(result.assignment, null);
   assert.match(result.error, /ukjent elev/);
   assert.match(result.error, /ukjent målelev/);
+  assert.match(result.error, /ugyldig kjønn/);
   assert.match(result.error, /Duplikat element-ID/);
   assert.match(result.error, /samme posisjon/);
   assert.ok(engine.validate(state, {}).length);
@@ -113,6 +115,35 @@ test('applies one rule to multiple students', () => {
   const generated = engine.generate(state);
   assert.equal(generated.error, null);
   assert.deepEqual(engine.validate(state, generated.assignment), []);
+});
+
+test('balances students with known genders across tables', () => {
+  const state = fixture();
+  state.students.forEach((student, index) => {
+    student.gender = index < 2 ? 'boy' : 'girl';
+  });
+  const originalRandom = Math.random;
+  let seed = 12345;
+  try {
+    Math.random = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    const result = engine.generate(state);
+    assert.equal(result.error, null);
+    const tableGenders = new Map();
+    Object.entries(result.assignment).forEach(([seatId, studentId]) => {
+      const seat = state.rooms[0].items.find(item => item.id === seatId);
+      if (!tableGenders.has(seat.table)) tableGenders.set(seat.table, []);
+      tableGenders.get(seat.table).push(state.students.find(student => student.id === studentId).gender);
+    });
+    for (const genders of tableGenders.values()) {
+      assert.equal(genders.filter(gender => gender === 'boy').length, 1);
+      assert.equal(genders.filter(gender => gender === 'girl').length, 1);
+    }
+  } finally {
+    Math.random = originalRandom;
+  }
 });
 
 test('history discourages repeated seats', () => {

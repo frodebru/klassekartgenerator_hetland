@@ -84,12 +84,14 @@
       const raw = localStorage.getItem(KEY);
       if (raw !== null) {
         const parsed = JSON.parse(raw);
+        const needsGenderMigration = parsed.students?.some(student => student.gender === undefined) ||
+          parsed.history?.some(snapshot => snapshot.students.some(student => student.gender === undefined));
         state = validateBackup(parsed);
         if (!Object.hasOwn(state, 'legacyHistoryPairsRaw')) {
           state.legacyHistoryPairsRaw = localStorage.getItem('historyPairs');
           state.legacyHistoryPairs = legacyPairs(state.legacyHistoryPairsRaw) || {};
           persist();
-        } else if (!Object.hasOwn(parsed, 'legacyHistoryPairs')) persist();
+        } else if (!Object.hasOwn(parsed, 'legacyHistoryPairs') || needsGenderMigration) persist();
         return;
       }
       state = defaults();
@@ -179,10 +181,17 @@
     }
   }
   function syncStudentDraft() {
-    $('student-input').value = state.students.map(s => s.name).join('\n');
+    $('boys-input').value = state.students.filter(s => s.gender === 'boy').map(s => s.name).join('\n');
+    $('girls-input').value = state.students.filter(s => s.gender === 'girl').map(s => s.name).join('\n');
+    $('unspecified-input').value = state.students.filter(s => s.gender === 'unspecified').map(s => s.name).join('\n');
   }
   function renderStudents() {
-    $('student-count').textContent = state.students.length + ' elever · ' + seatIndex().size + ' plasser';
+    const boys = state.students.filter(s => s.gender === 'boy').length;
+    const girls = state.students.filter(s => s.gender === 'girl').length;
+    const unspecified = state.students.length - boys - girls;
+    $('student-count').textContent = state.students.length + ' elever (' + boys + (boys === 1 ? ' gutt' : ' gutter') +
+      ' · ' + girls + (girls === 1 ? ' jente' : ' jenter') + ' · ' + unspecified + ' ikke angitt) · ' +
+      seatIndex().size + ' plasser';
   }
   function ruleStudents(rule) { return Array.isArray(rule.students) ? rule.students : [rule.student]; }
   function targetOptions(select, rule) {
@@ -402,7 +411,11 @@
           if (item.type === 'seat') seats.add(item.id);
         });
       });
-      data.students.forEach(s => { if (!obj(s) || !str(s.name) || !s.name.trim()) fail(); unique(s.id); students.add(s.id); });
+      data.students.forEach(s => {
+        if (!obj(s) || !str(s.name) || !s.name.trim() ||
+            (s.gender !== undefined && !['boy', 'girl', 'unspecified'].includes(s.gender))) fail();
+        unique(s.id); students.add(s.id);
+      });
       data.rules.forEach(r => {
         if (!obj(r) || !id(r.student) || !['location', 'student'].includes(r.kind) || !['with', 'not'].includes(r.relation) || !['required', 'preferred'].includes(r.strength) || !str(r.target)) fail();
         const selectedStudents = r.students === undefined ? [r.student] : r.students;
@@ -425,6 +438,11 @@
       historyIds.add(h.id); checkData(h);
     });
     const result = copy(input);
+    const normalizeGenders = data => data.students.forEach(student => {
+      if (student.gender === undefined) student.gender = 'unspecified';
+    });
+    normalizeGenders(result);
+    result.history.forEach(normalizeGenders);
     if (!Object.hasOwn(result, 'legacyHistoryPairs') && Object.hasOwn(result, 'legacyHistoryPairsRaw')) result.legacyHistoryPairs = legacyPairs(result.legacyHistoryPairsRaw) || {};
     return result;
   }
@@ -456,11 +474,23 @@
       room.items = room.items.filter(i => i.id !== item.id); selectedItem = null; moveItem = false; removeInvalidReferences(); changed();
     };
     $('save-students').onclick = () => {
-      const names = $('student-input').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-      if (names.some(n => n.length > 500) || names.length > 5000) { message('Elevlisten er for stor eller inneholder for lange navn.', true); return; }
+      const groups = [
+        {gender: 'boy', input: $('boys-input')},
+        {gender: 'girl', input: $('girls-input')},
+        {gender: 'unspecified', input: $('unspecified-input')}
+      ];
+      const names = groups.flatMap(group => group.input.value.split(/\r?\n/)
+        .map(name => ({name: name.trim(), gender: group.gender})).filter(student => student.name));
+      const total = names.length;
+      if (names.some(student => student.name.length > 500) || total > 5000) { message('Elevlistene er for store eller inneholder for lange navn.', true); return; }
       const buckets = new Map();
       state.students.forEach(s => { if (!buckets.has(s.name)) buckets.set(s.name, []); buckets.get(s.name).push(s); });
-      const students = names.map(name => buckets.get(name)?.shift() || {id: uid(), name});
+      const students = names.map(({name, gender}) => {
+        const bucket = buckets.get(name) || [];
+        const existingIndex = bucket.findIndex(student => student.gender === gender);
+        const existing = bucket.splice(existingIndex === -1 ? 0 : existingIndex, 1)[0];
+        return {...(existing || {id: uid()}), name, gender};
+      });
       if (state.students.some(s => !students.some(n => n.id === s.id)) && !confirm('Elever er fjernet eller omdøpt. Deres plasseringer fjernes. Reglene beholdes og må eventuelt rettes før generering. Lagrede øyeblikksbilder beholdes. Fortsette?')) return;
       state.students = students; removeInvalidReferences(); syncStudentDraft(); changed();
     };
@@ -573,7 +603,7 @@
           <div id="item-fields" class="item-fields" hidden><h3 id="item-title"></h3><div class="toolbar"><label>Navn <input id="item-label" maxlength="500"></label><span id="seat-fields"><label>Sone <input id="item-zone" maxlength="500"></label><label>Bord <input id="item-table" maxlength="500"></label></span><button id="move-item">Flytt element</button><button id="delete-item" class="danger">Slett element</button></div></div>
         </div></div></div>
     </section>
-    <section class="panel"><p class="eyebrow">2 · Elever og regler</p><h2>Hvem skal sitte hvor?</h2><div class="student-layout"><div><label for="student-input">Én elev per linje</label><textarea id="student-input" rows="8"></textarea><div class="toolbar"><button id="save-students">Lagre elevliste</button><span id="student-count"></span></div><p class="hint">Lagre listen før du lager regler eller genererer. Ved navneendring regnes eleven som ny.</p></div><div><h3>Regler</h3><p class="hint">«Må» er et krav, «Ønsket» er en preferanse. Nabo betyr én rute vannrett eller loddrett i samme rom. Bordnavn gjelder innenfor hvert rom.</p><div id="rules"></div><p id="no-rules">Ingen regler ennå.</p><button id="add-rule">+ Legg til regel</button></div></div></section>
+    <section class="panel"><p class="eyebrow">2 · Elever og regler</p><h2>Hvem skal sitte hvor?</h2><div class="student-layout"><div><h3>Elevlister</h3><p class="hint">Lim inn én elev per linje. Kjønn brukes som et ønske om jevn fordeling ved bordene (eller samlet i rom uten bordnavn); andre regler kan gå foran.</p><div class="student-list-grid"><label for="boys-input">Gutter<textarea id="boys-input" rows="8"></textarea></label><label for="girls-input">Jenter<textarea id="girls-input" rows="8"></textarea></label><label for="unspecified-input">Ikke angitt (valgfritt)<textarea id="unspecified-input" rows="8"></textarea></label></div><div class="toolbar"><button id="save-students">Lagre elevlister</button><span id="student-count"></span></div><p class="hint">Ved oppdatering beholdes eksisterende elev-ID-er når navnene er uendret. Elever som flyttes mellom listene beholder dermed plasseringer og regler.</p></div><div><h3>Regler</h3><p class="hint">«Må» er et krav, «Ønsket» er en preferanse. Nabo betyr én rute vannrett eller loddrett i samme rom. Bordnavn gjelder innenfor hvert rom.</p><div id="rules"></div><p id="no-rules">Ingen regler ennå.</p><button id="add-rule">+ Legg til regel</button></div></div></section>
     <section class="panel maps-panel"><div class="section-title"><div><p class="eyebrow">3 · Kart</p><h2>Generer og juster</h2></div><button id="generate" class="primary">Generer nytt kart</button></div><p>Generering erstatter gjeldende plasseringer. Dra en elev til en annen plass for å bytte, også til en ledig plass. Du kan også trykke på to plasser etter hverandre.</p><div class="toolbar"><strong>Rom å generere for:</strong><span id="room-picker" class="room-picker"></span></div><div id="validation" class="validation" aria-live="polite"></div><div id="maps" class="maps"></div></section>
     <section class="panel"><p class="eyebrow">4 · Historikk</p><h2>Lagre og sammenlign perioder</h2><div class="toolbar"><label>Navn på øyeblikksbilde <input id="snapshot-name" maxlength="500" placeholder="For eksempel vår 2026"></label><button id="save-snapshot">Lagre øyeblikksbilde</button></div><p class="hint">Et øyeblikksbilde lagrer rom, elever, regler og plasseringer. Åpning erstatter gjeldende kart, men ikke historikken.</p><p id="no-history">Ingen lagrede øyeblikksbilder.</p><div id="history-list"></div><div class="toolbar"><label>Før <select id="compare-a"></select></label><label>Etter <select id="compare-b"></select></label><button id="compare">Sammenlign plasseringer</button></div><div id="comparison" aria-live="polite"></div></section>
     <section class="panel"><p class="eyebrow">5 · Data</p><h2>Sikkerhetskopi og sletting</h2><p>Last ned en JSON-kopi for å flytte eller sikre dataene. Gjenoppretting erstatter nåværende data og historikk.</p><div class="toolbar"><button id="export">Last ned JSON</button><label class="file-button">Gjenopprett JSON <input id="import" type="file" accept=".json,application/json"></label><button id="clear" class="danger">Slett alle lokale data</button></div></section>
