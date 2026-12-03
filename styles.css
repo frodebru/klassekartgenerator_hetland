@@ -9,9 +9,9 @@ body { margin: 0; }
 header { background: #153366; color: white; padding: 2rem 0; }
 header .header-layout { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; }
 header .header-copy { min-width: 0; }
-header .header-logo { display: block; flex: none; width: clamp(100px, 14vw, 145px); height: auto; padding: .4rem; border-radius: 8px; background: white; }
+header .header-logo { display: block; flex: none; width: clamp(100px, 14vw, 145px); height: auto; margin: 0 -1.25rem 0 auto; }
 header .developer-credit { margin: .7rem 0 0; color: #d3e2ff; font-size: .9rem; }
-header .developer-credit a { color: white; text-underline-offset: .2em; }
+header .developer-credit a { color: #ffe08a; font-weight: 700; text-underline-offset: .2em; }
 header h1, header p { margin: .2rem 0; }
 h1 { font-size: clamp(1.9rem, 4vw, 2.8rem); }
 h2, h3 { margin: .2rem 0 .7rem; }
