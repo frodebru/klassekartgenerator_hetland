@@ -85,3 +85,5 @@ button.danger { color: #9a3030; background: #fff7f6; border-color: #e7c7c4; }
   .map-seat, .map-object { border: 1px solid #999; color: #111 !important; background: white !important; min-height: 2.8cm; }
   .print-blank .occupant { visibility: hidden; }
 }
+.room-picker { display: inline-flex; flex-wrap: wrap; gap: 12px; }
+.room-pick { display: inline-flex; align-items: center; gap: 4px; }

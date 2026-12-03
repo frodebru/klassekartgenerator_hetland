@@ -109,6 +109,20 @@
     else message('Automatisk lagring er stoppet. Last ned sikkerhetskopi eller importer en gyldig kopi.', true);
     render();
   }
+  function activeRooms() {
+    const chosen = Array.isArray(state.generateRooms) ? state.generateRooms : null;
+    return state.rooms.filter(r => !chosen || chosen.includes(r.id));
+  }
+  function layoutData() { return {format: 'klassekartgenerator-layout', version: 1, rooms: copy(state.rooms)}; }
+  function applyLayout(data) {
+    if (!data || data.format !== 'klassekartgenerator-layout' || data.version !== 1) throw new Error('Ukjent filformat');
+    const checked = validateBackup({rooms: data.rooms, students: [], rules: [], assignment: {}, history: []});
+    state.rooms = checked.rooms; delete state.generateRooms;
+    removeInvalidReferences(); selectedRoom = state.rooms[0]?.id; selectedItem = null; selectedSeat = null;
+    changed();
+  }
+  const toB64 = text => btoa(unescape(encodeURIComponent(text))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const fromB64 = text => decodeURIComponent(escape(atob(text.replace(/-/g, '+').replace(/_/g, '/'))));
   function roomById(id) { return state.rooms.find(r => r.id === id); }
   function seatIndex(rooms = state.rooms) {
     const map = new Map();
@@ -206,6 +220,16 @@
   }
   function renderMaps() {
     const container = $('maps'); container.replaceChildren();
+    const picker = $('room-picker'); picker.replaceChildren();
+    state.rooms.forEach(room => {
+      const box = node('input'); box.type = 'checkbox'; box.checked = activeRooms().includes(room);
+      box.addEventListener('change', () => {
+        const ids = activeRooms().map(r => r.id).filter(id => id !== room.id);
+        if (box.checked) ids.push(room.id);
+        state.generateRooms = ids; changed();
+      });
+      const label = node('label', undefined, 'room-pick'); label.append(box, ' ' + room.name); picker.appendChild(label);
+    });
     state.rooms.forEach(room => {
       const card = node('article', undefined, 'map-card');
       if (printRoom === room.id) card.classList.add('print-selected');
@@ -248,7 +272,9 @@
   function renderValidation(extra = []) {
     const box = $('validation'); box.replaceChildren();
     const issues = [...extra];
-    if (state.students.length > seatIndex().size) issues.push('For få plasser: ' + state.students.length + ' elever og ' + seatIndex().size + ' plasser.');
+    const available = seatIndex(activeRooms()).size;
+    if (!activeRooms().length) issues.push('Velg minst ett rom å generere for.');
+    if (state.students.length > available) issues.push('For få plasser i valgte rom: ' + state.students.length + ' elever og ' + available + ' plasser.');
     if (state.rules.some(r => !r.target)) issues.push('Velg et mål for alle regler før generering.');
     if (!window.SeatingEngine) issues.push('Genereringsmotoren er ikke tilgjengelig.');
     else {
@@ -285,11 +311,20 @@
   }
   function render() { renderRoomEditor(); renderStudents(); renderRules(); renderMaps(); renderHistory(); legacyNotice(); }
   function generate() {
-    if (state.students.length > seatIndex().size) { renderValidation(); message('Legg til flere plasser før du genererer.', true); return; }
+    const rooms = activeRooms();
+    if (!rooms.length) { renderValidation(); message('Velg minst ett rom å generere for.', true); return; }
+    if (state.students.length > seatIndex(rooms).size) { renderValidation(); message('Legg til flere plasser eller velg flere rom før du genererer.', true); return; }
     if (state.rules.some(r => !r.target)) { renderValidation(); message('Fullfør alle reglene før du genererer.', true); return; }
     if (!window.SeatingEngine) { message('Genereringsmotoren mangler.', true); return; }
     try {
-      const result = window.SeatingEngine.generate(copy(state));
+      const input = copy(state); input.rooms = copy(rooms);
+      const known = seatIndex(rooms), skipped = [];
+      input.rules = input.rules.filter(r => {
+        const out = r.kind === 'location' && ((r.scope === 'room' && !rooms.some(x => x.id === r.target)) || (r.scope === 'seat' && !known.has(r.target)));
+        if (out) skipped.push(r); return !out;
+      });
+      const result = window.SeatingEngine.generate(input);
+      if (skipped.length) result.warnings = (result.warnings || []).concat(skipped.length + ' regel(er) som peker på rom som ikke er valgt, ble ignorert.');
       if (result.error) { message(String(result.error), true); renderValidation(result.warnings || []); return; }
       const candidate = copy(state); candidate.assignment = result.assignment;
       validateBackup(candidate);
@@ -381,6 +416,32 @@
       state.rules.push({id: uid(), student: state.students[0].id, kind: 'location', target: '', relation: 'with', scope: 'room', strength: 'required'}); changed();
     };
     $('generate').onclick = generate;
+    $('export-layout').onclick = () => {
+      const blob = new Blob([JSON.stringify(layoutData(), null, 2)], {type: 'application/json'});
+      const link = node('a'); link.href = URL.createObjectURL(blob); link.download = 'klassekart-romoppsett.json'; link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    };
+    $('copy-layout-link').onclick = async () => {
+      const url = location.href.split('#')[0] + '#layout=' + toB64(JSON.stringify(layoutData()));
+      try { await navigator.clipboard.writeText(url); message('Lenke til romoppsettet er kopiert. Den inneholder ingen elevnavn.'); }
+      catch (e) { prompt('Kopier lenken:', url); }
+    };
+    $('import-layout').onchange = async e => {
+      const file = e.target.files[0]; e.target.value = '';
+      if (!file) return;
+      try {
+        if (file.size > 10 * 1024 * 1024) throw new Error('Filen er større enn 10 MB');
+        const data = JSON.parse(await file.text());
+        if (!confirm('Erstatte alle rom med romoppsettet fra filen? Elever og regler beholdes, men plasseringer fjernes for rom som forsvinner.')) return;
+        applyLayout(data); message('Romoppsettet er importert.');
+      } catch (err) { message('Romoppsettet ble ikke importert: ' + err.message, true); }
+    };
+    if (location.hash.startsWith('#layout=')) {
+      try {
+        const data = JSON.parse(fromB64(location.hash.slice(8)));
+        history.replaceState(null, '', location.pathname + location.search);
+        if (confirm('Denne lenken inneholder et romoppsett. Erstatte rommene i denne nettleseren? Elever og regler beholdes.')) { applyLayout(data); message('Romoppsettet er importert.'); }
+      } catch (err) { message('Lenken med romoppsett var ugyldig: ' + err.message, true); }
+    }
     $('save-snapshot').onclick = () => {
       if (!saveAvailable) { message('Automatisk lagring er stoppet. Øyeblikksbildet ble ikke lagret.', true); return; }
       const name = $('snapshot-name').value.trim();
@@ -449,6 +510,8 @@
     <p id="legacy" class="notice" hidden>Gamle pardata (historyPairs) inneholder bare antall elevpar, ikke komplette kart, og kan ikke åpnes eller sammenlignes. Gyldige pardata brukes ved generering for elever med entydige navn. Originalen beholdes i nettleseren; en migrert kopi inngår i JSON-sikkerhetskopien.</p>
     <p id="status" class="notice" role="status" aria-live="polite">Endringer lagres lokalt i nettleseren.</p>
     <section class="panel"><div class="section-title"><div><p class="eyebrow">1 · Rom</p><h2>Bygg rommene</h2></div><button id="add-room">+ Nytt rom</button></div>
+      <p class="hint">Romoppsettet (bord og plasser, uten elevnavn) kan deles mellom nettlesere med en lenke eller en fil.</p>
+      <div class="toolbar"><button id="copy-layout-link">Kopier lenke til romoppsett</button><button id="export-layout">Last ned romoppsett</button><label class="file-button">Importer romoppsett <input id="import-layout" type="file" accept=".json,application/json"></label></div>
       <div class="editor-layout"><div><h3>Romliste</h3><div id="room-list"></div></div><div>
         <p id="editor-empty">Opprett et rom for å begynne.</p>
         <div id="editor" hidden><div class="toolbar"><label>Romnavn <input id="room-name" maxlength="500"></label><button id="delete-room" class="danger">Slett rom</button></div>
@@ -458,7 +521,7 @@
         </div></div></div>
     </section>
     <section class="panel"><p class="eyebrow">2 · Elever og regler</p><h2>Hvem skal sitte hvor?</h2><div class="student-layout"><div><label for="student-input">Én elev per linje</label><textarea id="student-input" rows="8"></textarea><div class="toolbar"><button id="save-students">Lagre elevliste</button><span id="student-count"></span></div><p class="hint">Lagre listen før du lager regler eller genererer. Ved navneendring regnes eleven som ny.</p></div><div><h3>Regler</h3><p class="hint">«Må» er et krav, «Ønsket» er en preferanse. Nabo betyr én rute vannrett eller loddrett i samme rom. Bordnavn gjelder innenfor hvert rom.</p><div id="rules"></div><p id="no-rules">Ingen regler ennå.</p><button id="add-rule">+ Legg til regel</button></div></div></section>
-    <section class="panel maps-panel"><div class="section-title"><div><p class="eyebrow">3 · Kart</p><h2>Generer og juster</h2></div><button id="generate" class="primary">Generer nytt kart</button></div><p>Generering erstatter gjeldende plasseringer. Dra en elev til en annen plass for å bytte, også til en ledig plass. Du kan også trykke på to plasser etter hverandre.</p><div id="validation" class="validation" aria-live="polite"></div><div id="maps" class="maps"></div></section>
+    <section class="panel maps-panel"><div class="section-title"><div><p class="eyebrow">3 · Kart</p><h2>Generer og juster</h2></div><button id="generate" class="primary">Generer nytt kart</button></div><p>Generering erstatter gjeldende plasseringer. Dra en elev til en annen plass for å bytte, også til en ledig plass. Du kan også trykke på to plasser etter hverandre.</p><div class="toolbar"><strong>Rom å generere for:</strong><span id="room-picker" class="room-picker"></span></div><div id="validation" class="validation" aria-live="polite"></div><div id="maps" class="maps"></div></section>
     <section class="panel"><p class="eyebrow">4 · Historikk</p><h2>Lagre og sammenlign perioder</h2><div class="toolbar"><label>Navn på øyeblikksbilde <input id="snapshot-name" maxlength="500" placeholder="For eksempel vår 2026"></label><button id="save-snapshot">Lagre øyeblikksbilde</button></div><p class="hint">Et øyeblikksbilde lagrer rom, elever, regler og plasseringer. Åpning erstatter gjeldende kart, men ikke historikken.</p><p id="no-history">Ingen lagrede øyeblikksbilder.</p><div id="history-list"></div><div class="toolbar"><label>Før <select id="compare-a"></select></label><label>Etter <select id="compare-b"></select></label><button id="compare">Sammenlign plasseringer</button></div><div id="comparison" aria-live="polite"></div></section>
     <section class="panel"><p class="eyebrow">5 · Data</p><h2>Sikkerhetskopi og sletting</h2><p>Last ned en JSON-kopi for å flytte eller sikre dataene. Gjenoppretting erstatter nåværende data og historikk.</p><div class="toolbar"><button id="export">Last ned JSON</button><label class="file-button">Gjenopprett JSON <input id="import" type="file" accept=".json,application/json"></label><button id="clear" class="danger">Slett alle lokale data</button></div></section>
   </main>
