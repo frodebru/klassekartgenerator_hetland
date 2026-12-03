@@ -5,11 +5,12 @@ avhengigheter: åpne `index.html` i nettleseren, uten installasjon eller server.
 
 ## Rom, regler og plassering
 
-Rom bygges på et rutenett med tavle, dør, vinduer og sitteplasser. Plassene kan
-tilhøre soner og bord. Elevregler kan være krav eller ønsker, og kan gjelde rom,
-sone eller plass, eller forholdet til en annen elev: samme eller forskjellig rom,
-bord eller naboplass. Naboplasser er ruter som ligger rett ved siden av hverandre
-vannrett eller loddrett (Manhattan-avstand 1).
+Rom bygges på et rutenett på 10 × 10 med tavle, dør, vinduer og sitteplasser.
+Plassene kan tilhøre soner og bord. Elevregler kan være krav eller ønsker, og
+kan gjelde én eller flere søkbare elever. Regler kan gjelde rom, sone eller
+plass, eller forholdet til en annen elev: samme eller forskjellig rom, bord eller
+naboplass. Naboplasser er ruter som ligger rett ved siden av hverandre vannrett
+eller loddrett (Manhattan-avstand 1).
 
 Genereringen søker innenfor en begrenset ramme. Den kan derfor unnlate å finne en
 gyldig løsning uten at det beviser at oppgaven er umulig. Plasseringer kan også

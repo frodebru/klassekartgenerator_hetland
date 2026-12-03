@@ -97,7 +97,18 @@
       ruleIds.add(id);
       let valid = true;
       const reject = message => { errors.push('Regel ' + id + ': ' + message + '.'); valid = false; };
-      if (!validId(rule.student) || !students.has(keyOf(rule.student))) reject('ukjent elev');
+      const sourceIds = rule.students === undefined ? [rule.student] : rule.students;
+      if (!Array.isArray(sourceIds) || !sourceIds.length) reject('må ha minst én elev');
+      const sources = [];
+      const sourceKeys = new Set();
+      if (Array.isArray(sourceIds)) sourceIds.forEach(sourceId => {
+        if (!validId(sourceId) || !students.has(keyOf(sourceId))) reject('ukjent elev');
+        else if (sourceKeys.has(keyOf(sourceId))) reject('samme elev er valgt flere ganger');
+        else {
+          sourceKeys.add(keyOf(sourceId));
+          sources.push(students.get(keyOf(sourceId)));
+        }
+      });
       if (!['location', 'student'].includes(rule.kind)) reject('ugyldig regeltype');
       if (!['with', 'not'].includes(rule.relation)) reject('ugyldig relasjon');
       if (!['required', 'preferred'].includes(rule.strength)) reject('ugyldig styrke');
@@ -110,11 +121,11 @@
       } else if (rule.kind === 'student') {
         if (!['room', 'table', 'neighbor'].includes(rule.scope)) reject('ugyldig elevområde');
         if (!validId(rule.target) || !students.has(keyOf(rule.target))) reject('ukjent målelev');
-        else if (validId(rule.student) && keyOf(rule.target) === keyOf(rule.student)) reject('en elev kan ikke velge seg selv');
+        else if (sources.some(source => source === students.get(keyOf(rule.target)))) reject('en elev kan ikke velge seg selv');
       }
-      if (valid) rules.push({ id, student: students.get(keyOf(rule.student)), kind: rule.kind,
+      if (valid) sources.forEach(student => rules.push({ id, student, kind: rule.kind,
         target: rule.kind === 'student' ? students.get(keyOf(rule.target)) : keyOf(rule.target),
-        relation: rule.relation, scope: rule.scope, strength: rule.strength });
+        relation: rule.relation, scope: rule.scope, strength: rule.strength }));
     });
     return { errors, seats, seatById, people, students, rules, history: state.history || [],
       legacyHistoryPairs: state.legacyHistoryPairs || {} };

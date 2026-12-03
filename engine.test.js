@@ -99,6 +99,22 @@ test('honors required rules and reports unsatisfied preferences', () => {
   assert.deepEqual(engine.validate(state, result.assignment), result.warnings);
 });
 
+test('applies one rule to multiple students', () => {
+  const state = fixture();
+  state.rules.push({ ...rule('group', 'A', 'location', 'front', 'with', 'zone'), students: ['A', 'B'] });
+  assert.deepEqual(engine.validate(state, { s0: 'A', s1: 'B', s2: 'C', s3: 'D' }), []);
+  assert.ok(engine.validate(state, { s0: 'A', s1: 'C', s2: 'B', s3: 'D' })
+    .some(message => message.includes('regel group') && message.includes('B')));
+
+  state.rules[0] = { ...rule('group', 'A', 'student', 'C', 'with', 'neighbor'), students: ['A', 'B'] };
+  assert.deepEqual(engine.validate(state, { s0: 'A', s1: 'C', s2: 'B', s3: 'D' }), []);
+  assert.ok(engine.validate(state, { s0: 'A', s1: 'C', s2: 'D', s3: 'B' })
+    .some(message => message.includes('regel group') && message.includes('B')));
+  const generated = engine.generate(state);
+  assert.equal(generated.error, null);
+  assert.deepEqual(engine.validate(state, generated.assignment), []);
+});
+
 test('history discourages repeated seats', () => {
   const state = fixture();
   state.history.push({ assignment: { s0: 'A', s1: 'B', s2: 'C', s3: 'D' },

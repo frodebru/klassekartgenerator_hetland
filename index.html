@@ -9,7 +9,7 @@
   <script defer>
   'use strict';
   const KEY = 'klassekartgenerator-v2';
-  const SIZE = 8;
+  const SIZE = 10;
   const TYPES = {seat: 'Plass', board: 'Tavle', door: 'Dør', window: 'Vindu'};
   let state, selectedRoom, selectedItem = null, moveItem = false, selectedSeat = null, printRoom = null;
   let saveAvailable = true;
@@ -184,8 +184,12 @@
   function renderStudents() {
     $('student-count').textContent = state.students.length + ' elever · ' + seatIndex().size + ' plasser';
   }
+  function ruleStudents(rule) { return Array.isArray(rule.students) ? rule.students : [rule.student]; }
   function targetOptions(select, rule) {
-    if (rule.kind === 'student') state.students.filter(s => s.id !== rule.student).forEach(s => option(select, s.id, s.name));
+    if (rule.kind === 'student') {
+      const selected = new Set(ruleStudents(rule));
+      state.students.filter(s => !selected.has(s.id)).forEach(s => option(select, s.id, s.name));
+    }
     else if (rule.scope === 'room') state.rooms.forEach(r => option(select, r.id, r.name));
     else if (rule.scope === 'seat') state.rooms.forEach(r => r.items.filter(i => i.type === 'seat').forEach(i => option(select, i.id, r.name + ' · ' + i.label)));
     else [...new Set(state.rooms.flatMap(r => r.items.filter(i => i.type === 'seat' && i.zone).map(i => i.zone)))].sort().forEach(z => option(select, z, z));
@@ -201,15 +205,60 @@
         el.addEventListener('change', () => onChange(el.value));
         wrap.appendChild(el); row.appendChild(wrap);
       }
-      const studentOptions = state.students.map(s => [s.id, s.name]);
-      if (!state.students.some(s => s.id === rule.student)) studentOptions.unshift([rule.student, 'Mangler elev – velg en annen']);
-      select('Elev', studentOptions, rule.student, v => { rule.student = v; changed(); });
+      const picker = node('details', undefined, 'student-picker');
+      const selected = ruleStudents(rule);
+      const summary = node('summary', 'Elever (' + selected.length + ')');
+      const searchLabel = node('label', 'Søk etter elev');
+      const search = node('input');
+      search.type = 'search'; search.placeholder = 'Skriv navn'; search.setAttribute('aria-label', 'Søk etter elev i regelen');
+      const list = node('div', undefined, 'student-picker-list');
+      const hint = node('span', 'Søk viser opptil 100 treff. Velg minst én elev.', 'hint');
+      function renderStudentOptions(query = '') {
+        list.replaceChildren();
+        const normalized = query.trim().toLocaleLowerCase('no');
+        const matches = state.students.filter(student => student.name.toLocaleLowerCase('no').includes(normalized));
+        const choices = new Map();
+        selected.forEach(id => {
+          const student = state.students.find(s => s.id === id);
+          choices.set(id, student ? student.name : 'Mangler elev – ' + id);
+        });
+        matches.slice(0, 100).forEach(student => choices.set(student.id, student.name));
+        choices.forEach((name, id) => {
+          const label = node('label', undefined, 'student-picker-option');
+          const checkbox = node('input'); checkbox.type = 'checkbox'; checkbox.checked = selected.includes(id);
+          checkbox.addEventListener('change', () => {
+            if (!checkbox.checked && selected.length === 1) { checkbox.checked = true; return; }
+            if (checkbox.checked) selected.push(id);
+            else selected.splice(selected.indexOf(id), 1);
+            rule.students = selected.slice();
+            rule.student = selected[0];
+            summary.textContent = 'Elever (' + selected.length + ')';
+            renderStudentOptions(search.value);
+            if (saveAvailable) persist();
+            renderValidation();
+          });
+          label.append(checkbox, document.createTextNode(' ' + name));
+          list.appendChild(label);
+        });
+        if (matches.length > 100) list.appendChild(node('span', 'Viser 100 av ' + matches.length + ' treff. Søk videre for å avgrense.', 'hint'));
+        if (!choices.size) list.appendChild(node('span', 'Ingen elever funnet.', 'hint'));
+      }
+      search.addEventListener('input', () => renderStudentOptions(search.value));
+      searchLabel.appendChild(search);
+      picker.append(summary, searchLabel, list, hint);
+      renderStudentOptions();
+      const studentWrap = node('div', undefined, 'student-rule-field');
+      studentWrap.append(node('span', 'Elever'), picker); row.appendChild(studentWrap);
       select('Gjelder', [['location', 'Plassering'], ['student', 'Annen elev']], rule.kind, v => { rule.kind = v; rule.scope = v === 'location' ? 'room' : 'table'; rule.target = ''; changed(); });
       select('Relasjon', [['with', 'Med / i'], ['not', 'Ikke med / i']], rule.relation, v => { rule.relation = v; changed(); });
       select('Område', rule.kind === 'location' ? [['room', 'Rom'], ['zone', 'Sone'], ['seat', 'Plass']] : [['room', 'Rom'], ['table', 'Bord'], ['neighbor', 'Nabo']], rule.scope, v => { rule.scope = v; rule.target = ''; changed(); });
       const targetWrap = node('label', 'Mål'), target = node('select');
       option(target, '', 'Velg mål'); targetOptions(target, rule); target.value = rule.target;
-      if (rule.target && target.value !== rule.target) { option(target, rule.target, 'Mangler mål – velg et annet'); target.value = rule.target; }
+      if (rule.target && target.value !== rule.target) {
+        const isSelectedStudent = rule.kind === 'student' && ruleStudents(rule).includes(rule.target);
+        option(target, rule.target, isSelectedStudent ? 'Målet er også valgt som elev' : 'Mangler mål – velg et annet');
+        target.value = rule.target;
+      }
       target.addEventListener('change', () => { rule.target = target.value; changed(); });
       targetWrap.appendChild(target); row.appendChild(targetWrap);
       select('Prioritet', [['required', 'Må'], ['preferred', 'Ønsket']], rule.strength, v => { rule.strength = v; changed(); });
@@ -356,6 +405,10 @@
       data.students.forEach(s => { if (!obj(s) || !str(s.name) || !s.name.trim()) fail(); unique(s.id); students.add(s.id); });
       data.rules.forEach(r => {
         if (!obj(r) || !id(r.student) || !['location', 'student'].includes(r.kind) || !['with', 'not'].includes(r.relation) || !['required', 'preferred'].includes(r.strength) || !str(r.target)) fail();
+        const selectedStudents = r.students === undefined ? [r.student] : r.students;
+        if (!Array.isArray(selectedStudents) || !selectedStudents.length ||
+            selectedStudents.some((student, index) => !id(student) || selectedStudents.indexOf(student) !== index) ||
+            selectedStudents[0] !== r.student) fail();
         unique(r.id);
         if (r.kind === 'location' ? !['room', 'zone', 'seat'].includes(r.scope) : !['room', 'table', 'neighbor'].includes(r.scope)) fail();
       });
@@ -413,7 +466,7 @@
     };
     $('add-rule').onclick = () => {
       if (!state.students.length) { message('Legg til elever før du oppretter regler.', true); return; }
-      state.rules.push({id: uid(), student: state.students[0].id, kind: 'location', target: '', relation: 'with', scope: 'room', strength: 'required'}); changed();
+      state.rules.push({id: uid(), student: state.students[0].id, students: [state.students[0].id], kind: 'location', target: '', relation: 'with', scope: 'room', strength: 'required'}); changed();
     };
     $('generate').onclick = generate;
     $('export-layout').onclick = () => {
