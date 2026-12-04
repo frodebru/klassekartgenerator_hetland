@@ -6,8 +6,9 @@ avhengigheter: åpne `index.html` i nettleseren, uten installasjon eller server.
 ## Rom, regler og plassering
 
 Rom bygges på et rutenett på 10 × 10 med tavle, dør, vinduer og sitteplasser.
-Elementer og pulter kan dras mellom ruter i rombyggeren. Plassene kan tilhøre
-soner og bord. Elevlister kan limes inn separat for gutter og jenter, med en
+Elementer og pulter kan dras mellom ruter i rombyggeren, og et romoppsett kan
+kopieres til et annet rom. Plassene kan tilhøre soner og bord. Elevlister kan
+limes inn separat for gutter og jenter, med en
 valgfri liste for elever uten angitt kjønn. Kjønn brukes som et ønske om jevn
 fordeling ved bordene (eller samlet i rom uten bordnavn), ikke som et krav.
 Elevregler kan også være krav eller ønsker, og gjelde én eller flere søkbare

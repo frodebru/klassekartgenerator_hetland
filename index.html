@@ -151,6 +151,10 @@
     $('editor-empty').hidden = !!room;
     $('editor').hidden = !room;
     if (!room) return;
+    const copyRoomSelect = $('copy-room-target'); copyRoomSelect.replaceChildren();
+    option(copyRoomSelect, '', 'Velg målrom');
+    state.rooms.filter(other => other.id !== room.id).forEach(other => option(copyRoomSelect, other.id, other.name));
+    $('copy-room-layout').disabled = state.rooms.length < 2;
     $('room-name').value = room.name;
     const grid = $('editor-grid'); grid.replaceChildren();
     for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
@@ -491,6 +495,19 @@
       const room = {id: uid(), name: name.trim(), items: []}; state.rooms.push(room); selectedRoom = room.id; selectedItem = null; changed();
     };
     $('room-name').onchange = e => { const room = roomById(selectedRoom); if (room && e.target.value.trim()) { room.name = e.target.value.trim(); changed(); } else renderRoomEditor(); };
+    $('copy-room-layout').onclick = () => {
+      const source = roomById(selectedRoom), target = roomById($('copy-room-target').value);
+      if (!source || !target) { message('Velg et målrom for kopieringen.', true); return; }
+      const warning = target.items.length
+        ? ' Dette erstatter oppsettet i målrommet og fjerner elevplasseringene der. Regler som peker på bestemte plasser i målrommet, må eventuelt oppdateres.'
+        : '';
+      if (!confirm('Kopiere romoppsettet fra «' + source.name + '» til «' + target.name + '»?' + warning)) return;
+      target.items = source.items.map(item => ({...copy(item), id: uid()}));
+      removeInvalidReferences();
+      selectedRoom = target.id; selectedItem = null; moveItem = false;
+      changed();
+      message('Romoppsettet er kopiert til «' + target.name + '».');
+    };
     $('delete-room').onclick = () => {
       const room = roomById(selectedRoom);
       if (!room || !confirm('Slette ' + room.name + '? Plasseringer fjernes fra gjeldende kart. Reglene beholdes og må eventuelt rettes før generering. Lagrede øyeblikksbilder beholdes.')) return;
@@ -633,7 +650,7 @@
       <div class="toolbar"><button id="copy-layout-link">Kopier lenke til romoppsett</button><button id="export-layout">Last ned romoppsett</button><label class="file-button">Importer romoppsett <input id="import-layout" type="file" accept=".json,application/json"></label></div>
       <div class="editor-layout"><div><label for="room-select">Velg rom</label><select id="room-select"></select></div><div>
         <p id="editor-empty">Opprett et rom for å begynne.</p>
-        <div id="editor" hidden><div class="toolbar"><label>Romnavn <input id="room-name" maxlength="500"></label><button id="delete-room" class="danger">Slett rom</button></div>
+        <div id="editor" hidden><div class="toolbar"><label>Romnavn <input id="room-name" maxlength="500"></label><div class="copy-room-controls"><label for="copy-room-target">Kopier oppsett til</label><select id="copy-room-target"></select><button id="copy-room-layout">Kopier romoppsett</button></div><button id="delete-room" class="danger">Slett rom</button></div>
           <div class="toolbar"><label>Legg til <select id="new-type"><option value="seat">Plass</option><option value="board">Tavle</option><option value="door">Dør</option><option value="window">Vindu</option></select></label><p id="move-help"></p></div>
           <div id="editor-grid" class="editor-grid" aria-label="Romredigering"></div>
           <div id="item-fields" class="item-fields" hidden><h3 id="item-title"></h3><div class="toolbar"><label>Navn <input id="item-label" maxlength="500"></label><span id="seat-fields"><label>Sone <input id="item-zone" maxlength="500"></label><label>Bord <input id="item-table" maxlength="500"></label></span><button id="move-item">Flytt element</button><button id="delete-item" class="danger">Slett element</button></div></div>
