@@ -37,10 +37,14 @@ button.danger { color: #9a3030; background: #fff7f6; border-color: #e7c7c4; }
 .file-button { display: inline-flex; position: relative; overflow: hidden; }
 .file-button input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
 .editor-layout { display: grid; grid-template-columns: minmax(140px, 200px) minmax(0, 1fr); gap: 1.5rem; }
-.room-list-row button { width: 100%; margin-bottom: .4rem; text-align: left; }
+.editor-layout > div:first-child select { width: 100%; }
 .editor-grid, .map-grid { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: .3rem; }
 .editor-grid { max-width: 800px; margin: 1rem 0; }
 .grid-cell { min-height: 55px; padding: .2rem; font-size: .76rem; overflow-wrap: anywhere; }
+.grid-cell.item { cursor: grab; }
+.grid-cell.item:active { cursor: grabbing; }
+.grid-cell.dragging { opacity: .45; }
+.grid-cell.drag-target { outline: 3px dashed #2459a8; outline-offset: -3px; }
 .grid-cell.empty { color: #7285a1; border-style: dashed; background: #f8fafc; }
 .grid-cell.seat, .map-seat { background: #e4efff; border-color: #a9c5ed; }
 .grid-cell.board, .map-object.board { background: #285d4f; color: white; }

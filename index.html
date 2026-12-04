@@ -137,13 +137,16 @@
     for (const [seat, student] of Object.entries(state.assignment)) if (!seats.has(seat) || !students.has(student)) delete state.assignment[seat];
   }
   function renderRoomEditor() {
-    const list = $('room-list'); list.replaceChildren();
-    state.rooms.forEach(room => {
-      const row = node('div', undefined, 'room-list-row');
-      const choose = button(room.name, () => { selectedRoom = room.id; selectedItem = null; moveItem = false; render(); }, room.id === selectedRoom ? 'active' : '');
-      choose.setAttribute('aria-pressed', String(room.id === selectedRoom));
-      row.append(choose); list.append(row);
-    });
+    const roomSelect = $('room-select'); roomSelect.replaceChildren();
+    option(roomSelect, '', 'Velg rom');
+    state.rooms.forEach(room => option(roomSelect, room.id, room.name));
+    roomSelect.value = selectedRoom || '';
+    roomSelect.onchange = () => {
+      selectedRoom = roomSelect.value;
+      selectedItem = null;
+      moveItem = false;
+      render();
+    };
     const room = roomById(selectedRoom);
     $('editor-empty').hidden = !!room;
     $('editor').hidden = !room;
@@ -166,11 +169,44 @@
         room.items.push(added); selectedItem = added.id; changed();
       }, 'grid-cell ' + (item ? 'item ' + item.type : 'empty') + (item && item.id === selectedItem ? ' selected' : ''));
       cell.setAttribute('aria-label', (item ? TYPES[item.type] + ': ' + item.label : 'Ledig rute') + ', kolonne ' + (x + 1) + ', rad ' + (y + 1));
+      cell.addEventListener('dragover', event => {
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        cell.classList.add('drag-target');
+      });
+      cell.addEventListener('dragleave', () => cell.classList.remove('drag-target'));
+      cell.addEventListener('drop', event => {
+        event.preventDefault();
+        cell.classList.remove('drag-target');
+        const draggedId = event.dataTransfer.getData('text/plain');
+        const moving = room.items.find(existing => existing.id === draggedId);
+        if (!moving || moving.x === x && moving.y === y) return;
+        const displaced = room.items.find(existing => existing.x === x && existing.y === y);
+        if (displaced) {
+          displaced.x = moving.x; displaced.y = moving.y;
+        }
+        moving.x = x; moving.y = y;
+        selectedItem = moving.id;
+        moveItem = false;
+        changed();
+      });
+      if (item) {
+        cell.draggable = true;
+        cell.addEventListener('dragstart', event => {
+          event.dataTransfer.setData('text/plain', item.id);
+          event.dataTransfer.effectAllowed = 'move';
+          cell.classList.add('dragging');
+        });
+        cell.addEventListener('dragend', () => {
+          cell.classList.remove('dragging');
+          grid.querySelectorAll('.drag-target').forEach(target => target.classList.remove('drag-target'));
+        });
+      }
       grid.appendChild(cell);
     }
     const item = room.items.find(i => i.id === selectedItem);
     $('item-fields').hidden = !item;
-    $('move-help').textContent = moveItem ? 'Velg en ledig rute i rutenettet for å flytte elementet.' : 'Velg et element for å redigere eller flytte det. Velg type og trykk på en ledig rute for å legge til.';
+    $('move-help').textContent = moveItem ? 'Velg en ledig rute i rutenettet for å flytte elementet.' : 'Dra elementer til en annen rute for å flytte dem eller bytte plass. Velg type og trykk på en ledig rute for å legge til.';
     if (item) {
       $('item-title').textContent = TYPES[item.type] + ' · kolonne ' + (item.x + 1) + ', rad ' + (item.y + 1);
       $('item-label').value = item.label;
@@ -595,7 +631,7 @@
     <section class="panel"><div class="section-title"><div><p class="eyebrow">1 · Rom</p><h2>Bygg rommene</h2></div><button id="add-room">+ Nytt rom</button></div>
       <p class="hint">Romoppsettet (bord og plasser, uten elevnavn) kan deles mellom nettlesere med en lenke eller en fil.</p>
       <div class="toolbar"><button id="copy-layout-link">Kopier lenke til romoppsett</button><button id="export-layout">Last ned romoppsett</button><label class="file-button">Importer romoppsett <input id="import-layout" type="file" accept=".json,application/json"></label></div>
-      <div class="editor-layout"><div><h3>Romliste</h3><div id="room-list"></div></div><div>
+      <div class="editor-layout"><div><label for="room-select">Velg rom</label><select id="room-select"></select></div><div>
         <p id="editor-empty">Opprett et rom for å begynne.</p>
         <div id="editor" hidden><div class="toolbar"><label>Romnavn <input id="room-name" maxlength="500"></label><button id="delete-room" class="danger">Slett rom</button></div>
           <div class="toolbar"><label>Legg til <select id="new-type"><option value="seat">Plass</option><option value="board">Tavle</option><option value="door">Dør</option><option value="window">Vindu</option></select></label><p id="move-help"></p></div>
